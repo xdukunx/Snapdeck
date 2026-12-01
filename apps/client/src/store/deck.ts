@@ -172,6 +172,9 @@ function onMessage(msg: ServerMessage) {
     case 'ERROR':
       if (msg.code !== 'unauthorized') useDeck.getState().showToast(msg.message);
       return;
+    case 'NOTICE':
+      useDeck.getState().showToast(msg.text);
+      return;
     case 'PONG':
       return;
   }

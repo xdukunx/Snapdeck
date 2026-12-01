@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "apps": {
+    "browser": {
+      "name": "Browser",
+      "focus": ["chrome", "msedge", "firefox", "brave", "zen", "opera", "arc"],
+      "launch": { "command": "explorer.exe", "args": ["https://www.google.com"] }
+    },
+    "terminal": {
+      "name": "Terminal",
+      "focus": ["WindowsTerminal"],
+      "launch": { "command": "wt.exe" }
+    },
+    "explorer": {
+      "name": "File Explorer",
+      "launch": { "command": "explorer.exe" }
+    },
+    "obs": {
+      "name": "OBS Studio",
+      "focus": ["obs64"],
+      "launch": {
+        "command": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe",
+        "cwd": "C:\\Program Files\\obs-studio\\bin\\64bit"
+      }
+    },
+    "code": {
+      "name": "VS Code",
+      "focus": ["Code"],
+      "launch": { "command": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe" }
+    },
+    "spotify": {
+      "name": "Spotify",
+      "focus": ["Spotify"],
+      "launch": { "command": "explorer.exe", "args": ["spotify:"] }
+    }
+  }
+}

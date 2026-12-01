@@ -67,7 +67,14 @@ export interface ErrorMsg {
   message: string;
 }
 
-export type ServerMessage = StateSnapshotMsg | StatePatchMsg | ActionAckMsg | PongMsg | ErrorMsg;
+/** Something the user should see as a toast (config reloaded, OBS lost, ...). */
+export interface NoticeMsg {
+  type: 'NOTICE';
+  level: 'info' | 'warn' | 'error';
+  text: string;
+}
+
+export type ServerMessage = StateSnapshotMsg | StatePatchMsg | ActionAckMsg | PongMsg | ErrorMsg | NoticeMsg;
 
 // ---------- HTTP API ----------
 

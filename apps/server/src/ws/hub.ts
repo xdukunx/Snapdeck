@@ -94,6 +94,14 @@ export class Hub {
     socket.on('error', (err) => this.ctx.log.warn({ err }, 'websocket error'));
   }
 
+  /** Toast on every paired deck. */
+  notice(level: 'info' | 'warn' | 'error', text: string): void {
+    const frame = JSON.stringify({ type: 'NOTICE', level, text } satisfies ServerMessage);
+    for (const c of this.#clients) {
+      if (c.device && c.socket.readyState === c.socket.OPEN) c.socket.send(frame);
+    }
+  }
+
   close(): void {
     clearInterval(this.#liveness);
     for (const c of this.#clients) c.socket.terminate();

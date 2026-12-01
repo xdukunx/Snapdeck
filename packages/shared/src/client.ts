@@ -10,6 +10,7 @@ export type {
   ClientMessage,
   ErrorMsg,
   HelloMsg,
+  NoticeMsg,
   PairErrorResponse,
   PairRequest,
   PairResponse,

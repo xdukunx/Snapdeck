@@ -56,6 +56,31 @@ A key without an `action` renders but is disabled (the OBS keys stay that way un
 Add `?demo` to the URL on the tablet console to fill it with fake OBS scenes; scene keys,
 CUT and AUTO then work locally so the switcher can be tried without OBS.
 
+## System control (Windows)
+
+The server compiles a small helper (`apps/server/native/SnapdeckHelper.cs`) with the
+`csc.exe` that ships with Windows (.NET Framework 4) on first start and keeps it
+running. It handles:
+
+| Action | How |
+|---|---|
+| Volume / mute, live slider sync | Core Audio on the default playback device; changes made on the PC show up on the deck within ~0.5 s |
+| `system.desktop.switch` | Ctrl+Win+←/→ |
+| `system.window.snap` | Win+←/→ for left/right (FancyZones takes over if "override Windows Snap" is on); maximize/minimize/restore act on the focused window directly |
+| `system.window.layout` | `"1"`–`"9"` → FancyZones quick layout (Ctrl+Win+Alt+n, enable it in PowerToys); or any combo like `"ctrl+alt+k"` |
+| `system.hotkey` | Any combo, e.g. `["win","shift","s"]`; media keys `playpause`, `nexttrack`, `volumeup`…; `["win","l"]` locks the PC |
+| `system.app.launch` | Brings the app to the front if running, else starts it, using `config/apps.json` |
+| Active window | Shown in state (`system.activeWindow`) and used by Auto Broadcast Mode |
+
+Keys are injected like a real keyboard, so they go to whatever window has focus on the PC.
+Windows blocks injected keys into windows running as Administrator.
+
+`config/apps.json` is an allow-list: a deck can only start programs listed there, by id.
+Both `decks.json` and `apps.json` hot-reload; a broken edit keeps the previous version
+and shows the error as a toast on the decks.
+
+Set `OS_ADAPTER=mock` in `.env` to simulate system actions (no keys sent, volume in memory).
+
 ## How sync works
 
 - The client opens the WebSocket before React mounts and draws the last cached

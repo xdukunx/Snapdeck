@@ -19,6 +19,9 @@ export interface ServerConfig {
   tlsKey?: string;
   pairCodeTtlMs: number;
   decksPath: string;
+  appsPath: string;
+  /** auto: Windows adapter on win32, mock elsewhere. */
+  osAdapter: 'auto' | 'mock';
   dataDir: string;
   clientDist: string;
   obsUrl: string;
@@ -52,6 +55,8 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     tlsKey: process.env.TLS_KEY,
     pairCodeTtlMs: int('PAIR_CODE_TTL_MIN', 10) * 60_000,
     decksPath: join(rootDir, 'config', 'decks.json'),
+    appsPath: join(rootDir, 'config', 'apps.json'),
+    osAdapter: process.env.OS_ADAPTER === 'mock' ? 'mock' : 'auto',
     dataDir: join(rootDir, 'data'),
     clientDist: join(rootDir, 'apps', 'client', 'dist'),
     obsUrl: process.env.OBS_URL ?? 'ws://127.0.0.1:4455',
