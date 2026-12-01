@@ -1,0 +1,90 @@
+import { z } from 'zod';
+import { ActionSchema } from './actions';
+import type { AppState, StatePatch } from './state';
+
+export { CloseCode, HeartbeatMs, PROTOCOL_VERSION } from './constants';
+
+// ---------- client -> server ----------
+
+export const HelloSchema = z.object({
+  type: z.literal('HELLO'),
+  protocol: z.number().int(),
+  token: z.string().min(16).max(128),
+  deviceId: z.string().min(8).max(64),
+  deviceName: z.string().min(1).max(40),
+  role: z.enum(['phone', 'tablet']),
+  /** Last seq the client rendered, for diagnostics. */
+  lastSeq: z.number().int().nonnegative().optional(),
+});
+
+export const ActionMsgSchema = z.object({
+  type: z.literal('ACTION'),
+  /** Client-generated id, echoed in ACTION_ACK. */
+  id: z.string().min(1).max(64),
+  action: ActionSchema,
+});
+
+export const PingSchema = z.object({ type: z.literal('PING'), t: z.number() });
+
+export const ClientMessageSchema = z.discriminatedUnion('type', [HelloSchema, ActionMsgSchema, PingSchema]);
+
+export type HelloMsg = z.infer<typeof HelloSchema>;
+export type ActionMsg = z.infer<typeof ActionMsgSchema>;
+export type PingMsg = z.infer<typeof PingSchema>;
+export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+// ---------- server -> client ----------
+
+export interface StateSnapshotMsg {
+  type: 'STATE_SNAPSHOT';
+  seq: number;
+  state: AppState;
+  serverTime: number;
+}
+
+export interface StatePatchMsg {
+  type: 'STATE_PATCH';
+  seq: number;
+  patch: StatePatch;
+}
+
+export interface ActionAckMsg {
+  type: 'ACTION_ACK';
+  id: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface PongMsg {
+  type: 'PONG';
+  t: number;
+  serverTime: number;
+}
+
+export interface ErrorMsg {
+  type: 'ERROR';
+  code: 'unauthorized' | 'bad_message' | 'protocol_mismatch';
+  message: string;
+}
+
+export type ServerMessage = StateSnapshotMsg | StatePatchMsg | ActionAckMsg | PongMsg | ErrorMsg;
+
+// ---------- HTTP API ----------
+
+export const PairRequestSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+  deviceId: z.string().min(8).max(64),
+  deviceName: z.string().min(1).max(40),
+  role: z.enum(['phone', 'tablet']),
+});
+export type PairRequest = z.infer<typeof PairRequestSchema>;
+
+export interface PairResponse {
+  token: string;
+  serverName: string;
+}
+
+export interface PairErrorResponse {
+  error: 'invalid_code' | 'too_many_attempts' | 'bad_request';
+  retryAfterSec?: number;
+}

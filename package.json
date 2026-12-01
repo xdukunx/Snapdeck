@@ -1,0 +1,27 @@
+{
+  "name": "snapdeck",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @snapdeck/server --filter @snapdeck/client dev",
+    "dev:server": "pnpm --filter @snapdeck/server dev",
+    "dev:client": "pnpm --filter @snapdeck/client dev",
+    "build": "pnpm --filter @snapdeck/client build",
+    "start": "pnpm --filter @snapdeck/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "certs": "powershell -ExecutionPolicy Bypass -File scripts/setup-certs.ps1 -Mode tailscale",
+    "certs:mkcert": "powershell -ExecutionPolicy Bypass -File scripts/setup-certs.ps1 -Mode mkcert",
+    "firewall": "powershell -ExecutionPolicy Bypass -File scripts/firewall.ps1",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

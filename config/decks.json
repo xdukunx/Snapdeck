@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "pages": {
+    "system": {
+      "id": "system",
+      "title": "System",
+      "columns": { "phone": 4, "tablet": 6 },
+      "buttons": [
+        { "id": "volume", "label": "Volume", "widget": "touch-strip", "span": { "cols": 6 }, "strip": { "step": 5 } },
+        { "id": "desk-prev", "label": "Prev Desk", "icon": "chevrons-left", "accent": "#60a5fa", "action": { "type": "system.desktop.switch", "direction": "prev" } },
+        { "id": "desk-next", "label": "Next Desk", "icon": "chevrons-right", "accent": "#60a5fa", "action": { "type": "system.desktop.switch", "direction": "next" } },
+        { "id": "task-view", "label": "Task View", "icon": "layout-grid", "accent": "#60a5fa", "action": { "type": "system.hotkey", "keys": ["win", "tab"] } },
+        { "id": "show-desktop", "label": "Show Desk", "icon": "monitor", "accent": "#60a5fa", "action": { "type": "system.hotkey", "keys": ["win", "d"] } },
+        { "id": "snap-left", "label": "Snap Left", "icon": "panel-left", "accent": "#a78bfa", "action": { "type": "system.window.snap", "position": "left" } },
+        { "id": "snap-right", "label": "Snap Right", "icon": "panel-right", "accent": "#a78bfa", "action": { "type": "system.window.snap", "position": "right" } },
+        { "id": "maximize", "label": "Maximize", "icon": "maximize-2", "accent": "#a78bfa", "action": { "type": "system.window.snap", "position": "maximize" } },
+        { "id": "minimize", "label": "Minimize", "icon": "minimize-2", "accent": "#a78bfa", "action": { "type": "system.window.snap", "position": "minimize" } },
+        { "id": "app-browser", "label": "Browser", "icon": "globe", "accent": "#38bdf8", "action": { "type": "system.app.launch", "app": "browser" } },
+        { "id": "app-terminal", "label": "Terminal", "icon": "square-terminal", "accent": "#4ade80", "action": { "type": "system.app.launch", "app": "terminal" } },
+        { "id": "app-explorer", "label": "Files", "icon": "folder", "accent": "#fbbf24", "action": { "type": "system.app.launch", "app": "explorer" } },
+        { "id": "app-obs", "label": "OBS", "icon": "sd:broadcast", "accent": "#f472b6", "action": { "type": "system.app.launch", "app": "obs" } },
+        { "id": "screenshot", "label": "Snip", "icon": "scissors", "accent": "#2dd4bf", "action": { "type": "system.hotkey", "keys": ["win", "shift", "s"] } },
+        { "id": "lock", "label": "Lock PC", "icon": "lock", "accent": "#f87171", "action": { "type": "system.hotkey", "keys": ["win", "l"] } },
+        { "id": "mode", "label": "Mode", "widget": "mode-toggle", "accent": "#f472b6" },
+        { "id": "auto-lock", "label": "Auto Lock", "widget": "auto-lock", "accent": "#fbbf24" }
+      ]
+    },
+    "broadcast": {
+      "id": "broadcast",
+      "title": "Broadcast",
+      "columns": { "phone": 4, "tablet": 2 },
+      "buttons": [
+        { "id": "stream", "label": "Stream", "icon": "sd:broadcast", "accent": "#ef4444" },
+        { "id": "record", "label": "Record", "icon": "sd:record", "accent": "#ef4444" },
+        { "id": "replay", "label": "Replay", "icon": "sd:replay", "accent": "#22d3ee" },
+        { "id": "studio", "label": "Studio", "icon": "sd:studio", "accent": "#a78bfa" },
+        { "id": "pc-mute", "label": "PC Audio", "icon": "volume-2", "accent": "#ef4444", "led": "muted", "readout": "volume", "action": { "type": "system.mute.toggle" } },
+        { "id": "auto-lock", "label": "Auto Lock", "widget": "auto-lock", "accent": "#fbbf24" },
+        { "id": "mode", "label": "Mode", "widget": "mode-toggle", "accent": "#f472b6" },
+        { "id": "volume", "label": "PC Volume", "widget": "touch-strip", "span": { "cols": 4 }, "strip": { "step": 5 } }
+      ]
+    }
+  }
+}

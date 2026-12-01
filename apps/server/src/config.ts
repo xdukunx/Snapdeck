@@ -1,0 +1,60 @@
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const SERVER_VERSION = '0.1.0';
+
+/** Repo root: apps/server/src -> ../../.. */
+export const ROOT_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
+
+export type TlsMode = 'auto' | 'tailscale' | 'mkcert' | 'custom' | 'none';
+
+export interface ServerConfig {
+  rootDir: string;
+  port: number;
+  clientDevPort: number;
+  serverName: string;
+  tlsMode: TlsMode;
+  tlsCert?: string;
+  tlsKey?: string;
+  pairCodeTtlMs: number;
+  decksPath: string;
+  dataDir: string;
+  clientDist: string;
+  obsUrl: string;
+  obsPassword: string;
+}
+
+const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
+
+function int(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  return n;
+}
+
+export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
+  const envFile = join(rootDir, '.env');
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+  const tlsMode = (process.env.TLS_MODE ?? 'auto') as TlsMode;
+  if (!TLS_MODES.includes(tlsMode)) throw new Error(`TLS_MODE must be one of ${TLS_MODES.join(', ')}`);
+
+  return {
+    rootDir,
+    port: int('PORT', 7420),
+    clientDevPort: int('CLIENT_DEV_PORT', 5173),
+    serverName: process.env.SERVER_NAME?.trim() || 'Snapdeck',
+    tlsMode,
+    tlsCert: process.env.TLS_CERT,
+    tlsKey: process.env.TLS_KEY,
+    pairCodeTtlMs: int('PAIR_CODE_TTL_MIN', 10) * 60_000,
+    decksPath: join(rootDir, 'config', 'decks.json'),
+    dataDir: join(rootDir, 'data'),
+    clientDist: join(rootDir, 'apps', 'client', 'dist'),
+    obsUrl: process.env.OBS_URL ?? 'ws://127.0.0.1:4455',
+    obsPassword: process.env.OBS_PASSWORD ?? '',
+  };
+}
