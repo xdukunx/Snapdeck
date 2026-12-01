@@ -48,8 +48,12 @@ app is connected on the phone.
 
 - [ ] iPad console → monitor chip **Snap**: Preview/Program/scene tiles update a few times a second.
 - [ ] Tap a scene tile: it is cued (green).
-- [ ] Optional Tier 2: follow [live-preview.md](live-preview.md), then **Live** → video plays,
+- [ ] Tier 2 (go2rtc is installed, `.env` already points at it): run `pnpm go2rtc`, open
+      OBS → right-click preview → Multiview (Windowed), then **Live** on the iPad → video plays,
       dot turns green, tapping a camera box switches OBS.
+- [ ] If the Live picture is black: switch `WHEP_URL` to `src=test`; if the test pattern plays,
+      the window capture is the problem (see "Sources" in [live-preview.md](live-preview.md)).
+- [ ] Leave Live running ~15 min: note how warm the iPad gets and the CPU/GPU load in Task Manager.
 
 ## If something fails
 

@@ -7,8 +7,8 @@ The iPad console's monitor has two preview tiers, switched with the
 |---|---|---|
 | What you see | OBS-style Multiview built from screenshots: Preview, Program and scene tiles | The real OBS Multiview (or Program) as video |
 | Frame rate / latency | ~4 fps Program/Preview, scene tiles refresh in turn; ~150–300 ms | 30–60 fps, ~100–200 ms glass to glass on Wi-Fi |
-| Extra software | None (uses OBS WebSocket `GetSourceScreenshot`) | go2rtc (or MediaMTX) and ffmpeg |
-| Load on the PC | Only while a deck has the monitor open on Snap; stops when the iPad sleeps | One H.264 encode (GPU encoders supported) |
+| Extra software | None (uses OBS WebSocket `GetSourceScreenshot`) | go2rtc and ffmpeg (`pnpm go2rtc:setup`) |
+| Load on the PC | Only while a deck has the monitor open on Snap; stops when the iPad sleeps | One H.264 encode on the GPU (NVENC / AMF / QSV) |
 | Touch | Tap a scene tile to cue it (or take it without Studio Mode) | Transparent hitboxes over the video; tap a camera box to cue it |
 
 Tally rings (green = Preview, red = Program) follow OBS on both tiers.
@@ -20,21 +20,36 @@ Screenshots are only taken while a deck is subscribed, never faster than the
 deck asked for, and frames are skipped for a device whose connection is backed
 up, so a slow phone never slows down the others.
 
-## Tier 2: go2rtc
+## Tier 2: go2rtc (GPU encode by default)
 
-1. Run `powershell -ExecutionPolicy Bypass -File scripts/setup-go2rtc.ps1`. It downloads the
-   latest go2rtc for Windows into `tools/go2rtc` and copies [go2rtc.yaml](go2rtc.yaml).
-   Install ffmpeg if it says so (`winget install Gyan.FFmpeg`).
-2. In OBS, right-click the preview → **Multiview (Windowed)**. Leave that window open
+1. `pnpm go2rtc:setup` downloads go2rtc for Windows into `tools/go2rtc` and writes
+   `tools/go2rtc/go2rtc.yaml` for this PC: the encoder is picked from the graphics card
+   (NVIDIA → NVENC, AMD → AMF, Intel → QSV, otherwise x264 on the CPU) and the WebRTC
+   candidates are set to this PC's Tailscale and LAN IPs. Needs ffmpeg in PATH
+   (`winget install Gyan.FFmpeg`). Re-run with `-Force` to regenerate the config.
+2. `pnpm go2rtc` starts it. http://127.0.0.1:1984 lists the streams; `test` plays a
+   test pattern without OBS, handy for checking the iPad connection first.
+3. In OBS, right-click the preview → **Multiview (Windowed)**. Leave that window open
    (behind other windows is fine; minimized is not).
-3. Edit `tools/go2rtc/go2rtc.yaml`:
-   - `candidates`: the Tailscale and/or LAN IP of this PC (the iPad connects to these).
-   - the `multiview` source: the projector's window title, and a GPU encoder if you have one.
-4. Start go2rtc: `tools\go2rtc\go2rtc.exe -config tools\go2rtc\go2rtc.yaml`.
-   http://127.0.0.1:1984 should list `multiview` and play it.
-5. In `.env`: `WHEP_URL=http://127.0.0.1:1984/api/webrtc?src=multiview`
-6. `pnpm firewall` (adds UDP/TCP 8555), then restart Snapdeck.
-7. On the iPad, choose **Live**. The dot next to it turns green when video plays.
+4. `.env`: `WHEP_URL=http://127.0.0.1:1984/api/webrtc?src=multiview`
+   (`src=test` for the test pattern).
+5. `pnpm firewall` (adds UDP/TCP 8555), then restart Snapdeck.
+6. On the iPad, choose **Live**. The dot next to it turns green when video plays.
+
+### Sources in go2rtc.yaml
+
+| Stream | Capture | Encode | Use when |
+|---|---|---|---|
+| `multiview` (default) | gdigrab of the windowed Multiview projector (CPU) | GPU | Single monitor |
+| `multiview_gpu` | Desktop Duplication of a fullscreen projector (GPU, zero-copy) | NVENC | A second display (or an HDMI dummy plug); lowest PC load |
+| `program` | OBS Virtual Camera | GPU | Program only, no Multiview |
+| `test` | Test pattern | GPU | Checking the setup without OBS |
+
+Measured on this PC (RTX 5060 Ti) with the `test` stream: 1280×720 at 30 fps into
+the browser, NVENC encoder at about 1%, ffmpeg at about 5% of one CPU core. With
+`multiview`, most of the remaining PC cost is the window capture itself;
+`multiview_gpu` removes it. If `multiview` shows a black picture, window capture
+cannot read the projector on this PC: use `multiview_gpu` instead.
 
 ### Making the touch boxes line up
 

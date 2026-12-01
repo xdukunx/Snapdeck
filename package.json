@@ -17,7 +17,9 @@
     "certs": "powershell -ExecutionPolicy Bypass -File scripts/setup-certs.ps1 -Mode tailscale",
     "certs:mkcert": "powershell -ExecutionPolicy Bypass -File scripts/setup-certs.ps1 -Mode mkcert",
     "firewall": "powershell -ExecutionPolicy Bypass -File scripts/firewall.ps1",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "go2rtc:setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-go2rtc.ps1",
+    "go2rtc": "tools/go2rtc/go2rtc.exe -config tools/go2rtc/go2rtc.yaml"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

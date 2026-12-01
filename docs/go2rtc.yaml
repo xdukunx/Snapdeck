@@ -1,6 +1,7 @@
 # go2rtc config for Snapdeck's Tier 2 live preview (WebRTC / WHEP).
-# Copy to tools/go2rtc/go2rtc.yaml (scripts/setup-go2rtc.ps1 does this) and edit
-# the candidate IPs below. Docs: https://github.com/AlexxIT/go2rtc
+# scripts/setup-go2rtc.ps1 copies this to tools/go2rtc/go2rtc.yaml, fills in this
+# PC's IPs and picks the GPU encoder (NVIDIA NVENC by default; AMD AMF, Intel
+# QSV, or x264 on CPU as fallbacks). Docs: https://github.com/AlexxIT/go2rtc
 #
 # Snapdeck talks to the API on loopback only; phones never reach port 1984.
 # Media goes phone <-> go2rtc directly on port 8555 (UDP, TCP fallback).
@@ -10,36 +11,50 @@ api:
   origin: "*"
 
 rtsp:
-  listen: "127.0.0.1:8554"   # local only; used by the exec sources below
+  listen: "127.0.0.1:8554"   # local only; the exec sources publish here
 
 webrtc:
   listen: ":8555"
   candidates:
-    # Addresses the iPhone/iPad can reach this PC on. Keep the ones you use:
-    - 100.100.161.109:8555   # Tailscale IP of this PC (works on campus Wi-Fi)
+    # Addresses the iPhone/iPad can reach this PC on (setup script fills these).
+    - 100.100.161.109:8555   # Tailscale IP of this PC
     - 10.16.30.105:8555      # LAN IP of this PC
-    - stun:8555              # public IP via STUN, harmless on a LAN
 
 ffmpeg:
-  bin: ffmpeg                # put ffmpeg.exe in PATH, or give the full path
+  bin: ffmpeg
 
+# Encoder settings shared by the sources below (low latency, no B-frames,
+# constrained baseline for Safari). 6 Mbit/s CBR, keyframe every 2 s.
 streams:
   # ---------------------------------------------------------------------------
-  # A) True OBS Multiview (recommended for the iPad switcher).
-  #    In OBS: right-click the preview -> Multiview (Windowed). Keep that window
-  #    open (it may sit behind other windows, but not minimized).
-  #    The title must match the projector window exactly; on an English OBS it is
-  #    "Windowed Projector (Multiview)".
-  #    Swap libx264 for h264_nvenc (NVIDIA), h264_qsv (Intel) or h264_amf (AMD)
-  #    to move encoding to the GPU.
+  # A) OBS Multiview in a window (default).
+  #    OBS: right-click the preview -> Multiview (Windowed). Keep the window open
+  #    (behind others is fine, minimized is not). Title must match exactly;
+  #    English OBS: "Windowed Projector (Multiview)".
+  #    Capture is CPU (gdigrab), encode is GPU.
   multiview:
-    - "exec:ffmpeg -hide_banner -loglevel error -f gdigrab -framerate 30 -draw_mouse 0 -i title=\"Windowed Projector (Multiview)\" -vf scale=1280:-2,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -g 30 -bf 0 -an -rtsp_transport tcp -f rtsp {output}"
+    - "exec:ffmpeg -hide_banner -loglevel error -f gdigrab -framerate 30 -draw_mouse 0 -i title=\"Windowed Projector (Multiview)\" -vf scale=1280:-2,format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+
+  # ---------------------------------------------------------------------------
+  # A2) OBS Multiview as a fullscreen projector on a second monitor, captured
+  #     entirely on the GPU (Desktop Duplication -> NVENC, no CPU copy).
+  #     OBS: right-click the preview -> Fullscreen Projector (Multiview) -> monitor 2.
+  #     output_idx is the monitor number counted from 0. Lowest PC load; needs a
+  #     spare display (a cheap HDMI dummy plug works). Point WHEP_URL at src=multiview_gpu.
+  multiview_gpu:
+    - "exec:ffmpeg -hide_banner -loglevel error -f lavfi -i ddagrab=output_idx=1:framerate=30:draw_mouse=0 -vf scale_d3d11=1280:-2 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
 
   # ---------------------------------------------------------------------------
   # B) Program only, via OBS Virtual Camera (Start Virtual Camera in OBS).
   program:
-    - "ffmpeg:device?video=OBS Virtual Camera#video=h264"
+    - "exec:ffmpeg -hide_banner -loglevel error -f dshow -rtbufsize 64M -i video=\"OBS Virtual Camera\" -vf format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
 
   # ---------------------------------------------------------------------------
-  # C) Cameras that already speak RTSP / NDI-to-RTSP bridges, straight in:
+  # T) Test pattern: checks go2rtc, the encoder and the iPad connection
+  #    without OBS. WHEP_URL=...?src=test
+  test:
+    - "exec:ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=30 -vf format=yuv420p -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+
+  # ---------------------------------------------------------------------------
+  # C) Cameras that already speak RTSP, straight in (no re-encode):
   # cam1: rtsp://user:pass@192.168.1.50:554/stream1

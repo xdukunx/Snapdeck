@@ -39,6 +39,7 @@ Phone setup, pairing and troubleshooting: [docs/ios-setup.md](docs/ios-setup.md)
 | `pnpm certs` / `pnpm certs:mkcert` | Create the TLS certificate |
 | `pnpm firewall` | Allow ports 7420 and 5173 on Private networks (admin) |
 | `pnpm icons` | Regenerate the app icons |
+| `pnpm go2rtc:setup` / `pnpm go2rtc` | Install / run go2rtc for the WebRTC live preview (GPU encode) |
 
 ## Deck keys (`config/decks.json`)
 
