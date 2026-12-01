@@ -60,8 +60,15 @@ export const DeckPageSchema = z.object({
   buttons: z.array(DeckButtonSchema),
 });
 
+/**
+ * How the OBS Multiview projector is laid out, so touch hitboxes line up with
+ * the live video (OBS → Settings → General → Multiview → Layout).
+ */
+export const MultiviewLayoutSchema = z.enum(['top-8', 'bottom-8', 'top-18', 'top-24']);
+
 export const DeckConfigSchema = z.object({
   version: z.literal(1),
+  multiview: z.object({ layout: MultiviewLayoutSchema }).partial().optional(),
   pages: z.object({
     system: DeckPageSchema,
     broadcast: DeckPageSchema,
@@ -72,4 +79,5 @@ export type DeckButton = z.infer<typeof DeckButtonSchema>;
 export type DeckPage = z.infer<typeof DeckPageSchema>;
 export type DeckConfig = z.infer<typeof DeckConfigSchema>;
 export type Readout = z.infer<typeof ReadoutSchema>;
+export type MultiviewLayout = z.infer<typeof MultiviewLayoutSchema>;
 export type Led = z.infer<typeof LedSchema>;

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { DeckPage } from '@snapdeck/shared/client';
 import { Monitor, MonitorMessage } from '../broadcast/Monitor';
+import { MultiviewOverlay, ScreenshotMultiview } from '../broadcast/Multiview';
+import { usePreviewFeed } from '../broadcast/previewBus';
+import { WhepPlayer } from '../broadcast/WhepPlayer';
+import { useDeck } from '../store/deck';
 import { SwitcherBus } from '../broadcast/SwitcherBus';
 import { useSwitcher } from '../broadcast/useSwitcher';
 import { DeckGrid } from '../components/DeckGrid';
@@ -29,13 +33,31 @@ export function TabletConsole({ page }: { page: DeckPage }) {
   const sw = useSwitcher();
   const [tab, setTab] = useState<'keys' | 'mixer'>('keys');
   const { obs } = sw;
+  const features = useDeck((s) => s.view?.server.features) ?? { screenshots: false, whep: false };
+  const layout = useDeck((s) => s.view?.decks.multiview?.layout);
+  const [tier, setTierState] = useState<Tier>(loadTier);
+  const [whepState, setWhepState] = useState('idle');
+  const setTier = (t: Tier) => {
+    setTierState(t);
+    try {
+      localStorage.setItem(TIER_KEY, t);
+    } catch {
+      // storage blocked: choice lasts for this session
+    }
+  };
+  // Screenshots only while they are on screen and OBS is connected.
+  usePreviewFeed(tier === 'snap' && obs.connected && !sw.demo, { fps: 4, width: 640 });
 
   const deckPage: DeckPage = { ...page, buttons: page.buttons.filter((b) => b.widget !== 'touch-strip' && b.widget !== 'volume-slider') };
 
   return (
     <div className={`grid h-full gap-3.5 px-3.5 pb-3.5 pt-1 ${wide ? 'grid-cols-[minmax(0,1fr)_minmax(320px,31%)]' : 'grid-rows-[minmax(0,1fr)_auto]'}`}>
       <section className="flex min-h-0 min-w-0 flex-col gap-3.5">
-        <Monitor obs={obs} status={sw.demo ? <span className="rounded bg-amber-500/90 px-1.5 py-0.5 text-black">Demo</span> : null}>
+        <Monitor
+          obs={obs}
+          status={sw.demo ? <span className="rounded bg-amber-500/90 px-1.5 py-0.5 text-black">Demo</span> : null}
+          controls={<TierSwitch tier={tier} whep={features.whep} onChange={setTier} detail={whepState} />}
+        >
           {monitorBody()}
         </Monitor>
         <div className="shrink-0">
@@ -73,7 +95,18 @@ export function TabletConsole({ page }: { page: DeckPage }) {
   );
 
   function monitorBody() {
-    if (sw.demo) return <MonitorMessage title="Demo mode" detail="Scenes, CUT and AUTO work locally. Connect OBS for the real thing." />;
+    // Tier 2 does not need OBS WebSocket: go2rtc can stream the Multiview on its own.
+    if (tier === 'live' && features.whep) {
+      return (
+        <>
+          <WhepPlayer onState={(s, d) => setWhepState(s === 'failed' ? d ?? 'failed' : s)} />
+          <MultiviewOverlay sw={sw} layout={layout} />
+        </>
+      );
+    }
+    if (sw.demo) {
+      return tier === 'snap' ? <ScreenshotMultiview sw={sw} layout={layout} /> : <MonitorMessage title="Demo mode" detail="Scenes, CUT and AUTO work locally." />;
+    }
     if (obs.error) return <MonitorMessage title="OBS refused the connection" detail={obs.error} />;
     if (!obs.connected)
       return (
@@ -82,8 +115,53 @@ export function TabletConsole({ page }: { page: DeckPage }) {
           detail={obs.running ? 'Enable Tools → WebSocket Server Settings in OBS' : 'Snapdeck connects automatically when OBS starts'}
         />
       );
+    if (tier === 'snap') return <ScreenshotMultiview sw={sw} layout={layout} />;
     return <MonitorMessage title={`PGM ${obs.programScene ?? '—'}`} detail={obs.studioMode ? `PVW ${obs.previewScene ?? '—'}` : 'Studio Mode is off'} />;
   }
+}
+
+type Tier = 'off' | 'snap' | 'live';
+const TIER_KEY = 'snapdeck.previewTier';
+
+function loadTier(): Tier {
+  try {
+    const t = localStorage.getItem(TIER_KEY);
+    if (t === 'off' || t === 'snap' || t === 'live') return t;
+  } catch {
+    // storage blocked
+  }
+  return 'snap';
+}
+
+function TierSwitch({ tier, whep, onChange, detail }: { tier: Tier; whep: boolean; onChange: (t: Tier) => void; detail: string }) {
+  const tiers: Array<{ id: Tier; label: string; title: string }> = [
+    { id: 'snap', label: 'Snap', title: 'OBS screenshots, a few per second' },
+    ...(whep ? [{ id: 'live' as const, label: 'Live', title: `WebRTC from go2rtc (${detail})` }] : []),
+    { id: 'off', label: 'Off', title: 'No preview' },
+  ];
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-black/60 p-0.5 backdrop-blur" role="radiogroup" aria-label="Preview">
+      {tiers.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="radio"
+          aria-checked={tier === t.id}
+          aria-label={t.label}
+          title={t.title}
+          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${
+            tier === t.id ? 'bg-white/15 text-zinc-100' : 'text-zinc-500'
+          }`}
+          onPointerDown={() => onChange(t.id)}
+        >
+          {t.label}
+          {t.id === 'live' && tier === 'live' && (
+            <span className={`ml-1.5 inline-block h-1.5 w-1.5 rounded-full ${detail === 'playing' ? 'bg-emerald-400' : detail === 'connecting' ? 'bg-amber-400' : 'bg-red-500'}`} />
+          )}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** In demo mode the real store has no inputs; show the simulated ones read-only. */

@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { PairRequestSchema, type PairErrorResponse, type PairResponse } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
 import type { ObsBridge } from './obs/bridge';
+import { PreviewService } from './obs/preview';
 import type { Pairing } from './pairing/pairing';
 import type { Store } from './state/store';
 import type { TlsBundle } from './tls';
@@ -22,6 +23,8 @@ export interface AppDeps {
   clientDist: string;
   /** URL phones should open; shown on /host. */
   publicUrl: () => string;
+  /** go2rtc / MediaMTX WHEP endpoint on this PC, e.g. http://127.0.0.1:1984/api/webrtc?src=multiview */
+  whepUrl?: string;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -40,8 +43,12 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
   const opts = deps.tls ? { ...base, https: { key: deps.tls.key, cert: deps.tls.cert } } : base;
   const app = Fastify(opts as FastifyServerOptions) as unknown as FastifyInstance;
 
-  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, obs: deps.obs, log: app.log });
-  app.addHook('onClose', async () => hub.close());
+  const preview = deps.obs ? new PreviewService(deps.store, deps.obs) : undefined;
+  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, obs: deps.obs, preview, log: app.log });
+  app.addHook('onClose', async () => {
+    hub.close();
+    preview?.dispose();
+  });
 
   await app.register(fastifyWebsocket, {
     options: { maxPayload: 64 * 1024, perMessageDeflate: false },
@@ -69,6 +76,39 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
     }
     app.log.info({ device: parsed.data.deviceName, role: parsed.data.role, ip: req.ip }, 'device paired');
     return { token: result.token, serverName: deps.serverName } satisfies PairResponse;
+  });
+
+  // ---- Tier 2 live preview: WHEP signaling proxy ----
+  // The browser POSTs its SDP offer here (same origin, so no mixed content or
+  // CORS), we forward it to go2rtc/MediaMTX on loopback and return the answer.
+  // Media then flows directly between the phone and go2rtc over UDP/TCP.
+  app.addContentTypeParser('application/sdp', { parseAs: 'string', bodyLimit: 64 * 1024 }, (_req, body, done) =>
+    done(null, body),
+  );
+  app.post('/api/whep', async (req, reply) => {
+    if (!deps.whepUrl) return reply.code(404).send({ error: 'whep_not_configured' });
+    const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    const deviceId = String(req.headers['x-snapdeck-device'] ?? '');
+    if (!token || !deviceId || !deps.pairing.verify(deviceId, token)) return reply.code(401).send({ error: 'unauthorized' });
+    if (typeof req.body !== 'string' || !req.body.startsWith('v=0')) return reply.code(400).send({ error: 'bad_offer' });
+
+    let upstream: Response;
+    try {
+      upstream = await fetch(deps.whepUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/sdp' },
+        body: req.body,
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch (err) {
+      app.log.warn(`WHEP upstream unreachable: ${err instanceof Error ? err.message : err}`);
+      return reply.code(502).send({ error: 'whep_unreachable', hint: 'Is go2rtc / MediaMTX running?' });
+    }
+    const answer = await upstream.text();
+    if (!upstream.ok || !answer.startsWith('v=0')) {
+      return reply.code(502).send({ error: 'whep_rejected', status: upstream.status, detail: answer.slice(0, 200) });
+    }
+    return reply.code(201).type('application/sdp').header('cache-control', 'no-store').send(answer);
   });
 
   // Desktop-only pairing page: QR + code. Never reachable from other machines.

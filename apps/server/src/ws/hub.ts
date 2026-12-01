@@ -12,6 +12,7 @@ import {
 import { runAction } from '../actions';
 import type { OSAdapter } from '../adapters/os';
 import type { ObsBridge } from '../obs/bridge';
+import type { PreviewService } from '../obs/preview';
 import type { Pairing } from '../pairing/pairing';
 import type { PatchEvent, Store } from '../state/store';
 
@@ -24,6 +25,8 @@ interface Client {
   socket: WebSocket;
   device: ConnectedDevice | null;
   alive: boolean;
+  /** Cancels this socket's preview subscription. */
+  unpreview?: () => void;
 }
 
 export class Hub {
@@ -31,7 +34,14 @@ export class Hub {
   #liveness: NodeJS.Timeout;
 
   constructor(
-    private readonly ctx: { store: Store; pairing: Pairing; os: OSAdapter; obs?: ObsBridge; log: FastifyBaseLogger },
+    private readonly ctx: {
+      store: Store;
+      pairing: Pairing;
+      os: OSAdapter;
+      obs?: ObsBridge;
+      preview?: PreviewService;
+      log: FastifyBaseLogger;
+    },
   ) {
     ctx.store.on('patch', (e) => this.#broadcastPatch(e));
     this.#liveness = setInterval(() => this.#checkLiveness(), LIVENESS_INTERVAL_MS);
@@ -83,11 +93,25 @@ export class Hub {
         socket.close(CloseCode.Unauthorized, 'HELLO first');
         return;
       }
+      if (msg.type === 'PREVIEW_SUBSCRIBE') {
+        client.unpreview?.();
+        client.unpreview = this.ctx.preview?.subscribe(
+          { send: (f) => socket.readyState === socket.OPEN && socket.send(f), buffered: () => socket.bufferedAmount },
+          { fps: msg.fps, width: msg.width, scenes: msg.scenes },
+        );
+        return;
+      }
+      if (msg.type === 'PREVIEW_UNSUBSCRIBE') {
+        client.unpreview?.();
+        client.unpreview = undefined;
+        return;
+      }
       void this.#action(client, msg.id, msg.action);
     });
 
     socket.on('close', () => {
       clearTimeout(helloTimer);
+      client.unpreview?.();
       this.#clients.delete(client);
       if (client.device) this.#removeDevice(client.device.deviceId, client);
     });

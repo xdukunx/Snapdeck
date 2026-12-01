@@ -1,0 +1,45 @@
+# go2rtc config for Snapdeck's Tier 2 live preview (WebRTC / WHEP).
+# Copy to tools/go2rtc/go2rtc.yaml (scripts/setup-go2rtc.ps1 does this) and edit
+# the candidate IPs below. Docs: https://github.com/AlexxIT/go2rtc
+#
+# Snapdeck talks to the API on loopback only; phones never reach port 1984.
+# Media goes phone <-> go2rtc directly on port 8555 (UDP, TCP fallback).
+
+api:
+  listen: "127.0.0.1:1984"
+  origin: "*"
+
+rtsp:
+  listen: "127.0.0.1:8554"   # local only; used by the exec sources below
+
+webrtc:
+  listen: ":8555"
+  candidates:
+    # Addresses the iPhone/iPad can reach this PC on. Keep the ones you use:
+    - 100.100.161.109:8555   # Tailscale IP of this PC (works on campus Wi-Fi)
+    - 10.16.30.105:8555      # LAN IP of this PC
+    - stun:8555              # public IP via STUN, harmless on a LAN
+
+ffmpeg:
+  bin: ffmpeg                # put ffmpeg.exe in PATH, or give the full path
+
+streams:
+  # ---------------------------------------------------------------------------
+  # A) True OBS Multiview (recommended for the iPad switcher).
+  #    In OBS: right-click the preview -> Multiview (Windowed). Keep that window
+  #    open (it may sit behind other windows, but not minimized).
+  #    The title must match the projector window exactly; on an English OBS it is
+  #    "Windowed Projector (Multiview)".
+  #    Swap libx264 for h264_nvenc (NVIDIA), h264_qsv (Intel) or h264_amf (AMD)
+  #    to move encoding to the GPU.
+  multiview:
+    - "exec:ffmpeg -hide_banner -loglevel error -f gdigrab -framerate 30 -draw_mouse 0 -i title=\"Windowed Projector (Multiview)\" -vf scale=1280:-2,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -g 30 -bf 0 -an -rtsp_transport tcp -f rtsp {output}"
+
+  # ---------------------------------------------------------------------------
+  # B) Program only, via OBS Virtual Camera (Start Virtual Camera in OBS).
+  program:
+    - "ffmpeg:device?video=OBS Virtual Camera#video=h264"
+
+  # ---------------------------------------------------------------------------
+  # C) Cameras that already speak RTSP / NDI-to-RTSP bridges, straight in:
+  # cam1: rtsp://user:pass@192.168.1.50:554/stream1

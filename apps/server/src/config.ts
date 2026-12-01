@@ -28,6 +28,8 @@ export interface ServerConfig {
   obsUrl: string;
   obsPassword: string;
   autoBroadcast: 'running' | 'focused' | 'off';
+  /** Tier 2 preview: go2rtc / MediaMTX WHEP endpoint; empty = off. */
+  whepUrl: string;
 }
 
 const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
@@ -65,5 +67,6 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     obsUrl: process.env.OBS_URL || 'ws://127.0.0.1:4455',
     obsPassword: process.env.OBS_PASSWORD ?? '',
     autoBroadcast: (['running', 'focused', 'off'] as const).find((r) => r === process.env.AUTO_BROADCAST) ?? 'running',
+    whepUrl: process.env.WHEP_URL?.trim() ?? '',
   };
 }

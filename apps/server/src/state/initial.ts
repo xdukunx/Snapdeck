@@ -17,7 +17,11 @@ export function loadDecks(path: string): DeckConfig {
   return parsed.data;
 }
 
-export function initialState(serverName: string, decks: DeckConfig): AppState {
+export function initialState(
+  serverName: string,
+  decks: DeckConfig,
+  features: AppState['server']['features'] = { screenshots: false, whep: false },
+): AppState {
   return {
     mode: 'system',
     autoSwitchLock: false,
@@ -25,6 +29,6 @@ export function initialState(serverName: string, decks: DeckConfig): AppState {
     obs: emptyObsState(),
     decks,
     devices: [],
-    server: { name: serverName, version: SERVER_VERSION, startedAt: Date.now() },
+    server: { name: serverName, version: SERVER_VERSION, startedAt: Date.now(), features },
   };
 }

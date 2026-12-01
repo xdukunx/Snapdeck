@@ -5,6 +5,7 @@ import {
   type Action,
   type AppState,
   type Mode,
+  type PreviewFrameMsg,
   type ServerMessage,
 } from '@snapdeck/shared/client';
 import {
@@ -131,6 +132,9 @@ export const useDeck = create<DeckStore>()((set, get) => ({
   },
 }));
 
+/** Preview frames bypass the store; broadcast/previewBus.ts installs the real handler. */
+export const previewSink: { onFrame: (msg: PreviewFrameMsg) => void } = { onFrame: () => {} };
+
 function onMessage(msg: ServerMessage) {
   const set = useDeck.setState;
   switch (msg.type) {
@@ -174,6 +178,9 @@ function onMessage(msg: ServerMessage) {
       return;
     case 'NOTICE':
       useDeck.getState().showToast(msg.text);
+      return;
+    case 'PREVIEW_FRAME':
+      previewSink.onFrame(msg);
       return;
     case 'PONG':
       return;

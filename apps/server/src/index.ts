@@ -57,7 +57,10 @@ async function createOsAdapter(): Promise<OSAdapter> {
 
 const os = await createOsAdapter();
 const net = getAddresses();
-const state = initialState(config.serverName, loadDecks(config.decksPath));
+const state = initialState(config.serverName, loadDecks(config.decksPath), {
+  screenshots: config.obsEnabled,
+  whep: !!config.whepUrl,
+});
 state.system.adapter = os.kind;
 try {
   const v = await os.getVolume();
@@ -89,6 +92,7 @@ const { app, hub } = await createApp({
   serverName: config.serverName,
   clientDist: config.clientDist,
   publicUrl: () => endpoints(config.port, tls, net).primary,
+  whepUrl: config.whepUrl || undefined,
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     transport: process.stdout.isTTY ? { target: 'pino-pretty', options: { ignore: 'pid,hostname', translateTime: 'HH:MM:ss' } } : undefined,
@@ -122,7 +126,8 @@ pairing.on('rotate', printCode);
 pairing.start();
 await printBanner({ name: config.serverName, port: config.port, devPort: config.clientDevPort, tls, net, code: pairing.code });
 log(`  OS adapter: ${os.kind}${os.kind === 'mock' ? ' (system keys are simulated)' : ''}`);
-log(`  OBS: ${obs ? `${config.obsUrl} (auto-connects when OBS runs)` : 'disabled'} · Auto Broadcast: ${config.autoBroadcast}\n`);
+log(`  OBS: ${obs ? `${config.obsUrl} (auto-connects when OBS runs)` : 'disabled'} · Auto Broadcast: ${config.autoBroadcast}`);
+log(`  Live preview: screenshots ${obs ? 'on' : 'off'} · WebRTC ${config.whepUrl ? config.whepUrl : 'off (set WHEP_URL, see docs/live-preview.md)'}\n`);
 
 let closing = false;
 async function shutdown(signal: string) {

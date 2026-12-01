@@ -5,7 +5,18 @@ import type { ObsState } from './obsDefaults';
  * Studio monitor bezel holding a 16:9 screen that fits whatever space is left
  * (container-size query). Children render inside the screen.
  */
-export function Monitor({ obs, children, status }: { obs: ObsState; children?: ReactNode; status?: ReactNode }) {
+export function Monitor({
+  obs,
+  children,
+  status,
+  controls,
+}: {
+  obs: ObsState;
+  children?: ReactNode;
+  status?: ReactNode;
+  /** Interactive chips in the top-right corner (preview tier switch). */
+  controls?: ReactNode;
+}) {
   return (
     <div className="grid min-h-40 flex-1 place-items-center" style={{ containerType: 'size' }}>
       <div
@@ -31,6 +42,7 @@ export function Monitor({ obs, children, status }: { obs: ObsState; children?: R
             {obs.recording && <span className="rounded bg-red-900 px-1.5 py-0.5 text-red-100">Rec</span>}
             {status}
           </div>
+          {controls && <div className="absolute right-4 top-3">{controls}</div>}
         </div>
       </div>
     </div>

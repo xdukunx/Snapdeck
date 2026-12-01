@@ -3,7 +3,7 @@
  * the zod schemas (only the server validates incoming messages).
  */
 export type { Action, ActionType } from './actions';
-export type { DeckButton, DeckConfig, DeckPage, Led, Readout } from './deck';
+export type { DeckButton, DeckConfig, DeckPage, Led, MultiviewLayout, Readout } from './deck';
 export type * from './state';
 export type {
   ActionAckMsg,
@@ -15,6 +15,8 @@ export type {
   PairRequest,
   PairResponse,
   PongMsg,
+  PreviewFrameMsg,
+  PreviewSubscribeMsg,
   ServerMessage,
   StatePatchMsg,
   StateSnapshotMsg,

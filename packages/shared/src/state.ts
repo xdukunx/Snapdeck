@@ -56,6 +56,12 @@ export interface ServerInfo {
   name: string;
   version: string;
   startedAt: number;
+  features: {
+    /** Tier 1: OBS screenshot preview available. */
+    screenshots: boolean;
+    /** Tier 2: a WHEP endpoint (go2rtc / MediaMTX) is configured. */
+    whep: boolean;
+  };
 }
 
 export interface AppState {

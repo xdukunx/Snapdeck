@@ -1,0 +1,91 @@
+import type { CSSProperties } from 'react';
+import type { MultiviewLayout } from '@snapdeck/shared/client';
+import { multiviewCells, type Cell } from './multiviewLayout';
+import { useFrame } from './previewBus';
+import type { Switcher } from './useSwitcher';
+
+const pos = (c: Cell): CSSProperties => ({ left: `${c.x}%`, top: `${c.y}%`, width: `${c.w}%`, height: `${c.h}%` });
+
+type Tally = 'program' | 'preview' | null;
+
+function cellInfo(c: Cell, sw: Switcher): { scene: string | null; tally: Tally; label: string } {
+  const o = sw.obs;
+  if (c.kind === 'program') return { scene: o.programScene, tally: 'program', label: 'Program' };
+  if (c.kind === 'preview') return { scene: o.previewScene, tally: o.studioMode ? 'preview' : null, label: 'Preview' };
+  const scene = o.scenes[c.index]?.name ?? null;
+  const tally: Tally = scene && scene === o.programScene ? 'program' : scene && scene === o.previewScene ? 'preview' : null;
+  return { scene, tally, label: scene ?? '' };
+}
+
+const TALLY_RING: Record<'program' | 'preview', string> = {
+  program: 'inset 0 0 0 3px var(--color-tally-program), inset 0 0 18px rgb(255 59 48 / .35)',
+  preview: 'inset 0 0 0 3px var(--color-tally-preview), inset 0 0 18px rgb(48 209 88 / .3)',
+};
+
+/**
+ * Tier 1: a Multiview built from OBS screenshots. Same geometry as the OBS
+ * Multiview projector; tap a scene tile to cue it (or take it, without
+ * Studio Mode).
+ */
+export function ScreenshotMultiview({ sw, layout }: { sw: Switcher; layout?: MultiviewLayout }) {
+  return (
+    <div className="absolute inset-0">
+      {multiviewCells(layout).map((c) => (
+        <ScreenshotTile key={`${c.kind}-${c.index}`} cell={c} sw={sw} />
+      ))}
+    </div>
+  );
+}
+
+function ScreenshotTile({ cell, sw }: { cell: Cell; sw: Switcher }) {
+  const { scene, tally, label } = cellInfo(cell, sw);
+  const image = useFrame(cell.kind === 'scene' ? `scene:${scene}` : cell.kind);
+  const tappable = cell.kind === 'scene' && !!scene && sw.live;
+  return (
+    <button
+      type="button"
+      disabled={!tappable}
+      aria-label={tappable ? `Cue ${scene}` : `${label}${scene && cell.kind !== 'scene' ? `: ${scene}` : ''}`}
+      className="absolute overflow-hidden border border-black bg-[#07080a] text-left outline-none active:brightness-125"
+      style={pos(cell)}
+      onPointerDown={(e) => e.button === 0 && tappable && sw.select(scene!)}
+    >
+      {image && <img src={image} alt="" decoding="async" draggable={false} className="h-full w-full object-cover" />}
+      {!image && scene && (
+        <span className="absolute inset-0 grid place-items-center text-[11px] text-zinc-600">{sw.demo ? scene : 'waiting for frame…'}</span>
+      )}
+      <span className="pointer-events-none absolute inset-0" style={tally ? { boxShadow: TALLY_RING[tally] } : undefined} />
+      {(label || scene) && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-zinc-200">
+          {cell.kind === 'scene' ? label : `${label.toUpperCase()}${scene ? ` · ${scene}` : ''}`}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * Tier 2 overlay: transparent hitboxes and tally rings laid exactly over the
+ * live Multiview video. Tapping a camera box switches OBS.
+ */
+export function MultiviewOverlay({ sw, layout }: { sw: Switcher; layout?: MultiviewLayout }) {
+  return (
+    <div className="absolute inset-0">
+      {multiviewCells(layout).map((c) => {
+        const { scene, tally } = cellInfo(c, sw);
+        const tappable = c.kind === 'scene' && !!scene && sw.live;
+        return (
+          <button
+            key={`${c.kind}-${c.index}`}
+            type="button"
+            disabled={!tappable}
+            aria-label={tappable ? `Cue ${scene}` : undefined}
+            className="absolute outline-none active:bg-white/10"
+            style={{ ...pos(c), boxShadow: tally ? TALLY_RING[tally] : undefined }}
+            onPointerDown={(e) => e.button === 0 && tappable && sw.select(scene!)}
+          />
+        );
+      })}
+    </div>
+  );
+}

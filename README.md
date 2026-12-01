@@ -115,8 +115,24 @@ The iPad is pinned to Broadcast by default, the iPhone follows the PC.
   `visibilitychange`, `focus`, `pageshow` and `online`, the client reconnects at
   once or sends a probe `PING`; no reply within 600 ms forces a reconnect.
 
+## Live preview
+
+The iPad monitor shows a live Multiview with tap-to-switch:
+
+- **Snap** (no setup): OBS screenshots, ~4 fps, only while a deck is looking.
+- **Live** (go2rtc + ffmpeg): the real OBS Multiview over WebRTC at 30–60 fps with
+  touch hitboxes laid over the video.
+
+Setup and troubleshooting: [docs/live-preview.md](docs/live-preview.md).
+
 ## Status
 
-Phase 1 (foundation and sync) is done. Volume and mute run against an in-memory
-mock; the other system buttons answer "arrives in Phase 2" until the Windows
-adapter lands.
+| Phase | State |
+|---|---|
+| 1. Foundation and instant sync | Done |
+| 1.5 Hardware-style UI | Done |
+| 2. Windows system control, config hot reload | Done |
+| 3. OBS switcher, mixer, Auto Broadcast Mode | Done (tested against a simulated OBS; needs a run with real OBS) |
+| 4. Live preview (screenshots + WebRTC/WHEP) | Done (Tier 2 needs go2rtc set up; not yet tested end to end) |
+
+Product direction and roadmap: [docs/PRODUCT.md](docs/PRODUCT.md).

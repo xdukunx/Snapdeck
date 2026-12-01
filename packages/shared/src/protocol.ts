@@ -26,11 +26,31 @@ export const ActionMsgSchema = z.object({
 
 export const PingSchema = z.object({ type: z.literal('PING'), t: z.number() });
 
-export const ClientMessageSchema = z.discriminatedUnion('type', [HelloSchema, ActionMsgSchema, PingSchema]);
+/** Start Tier 1 preview frames (OBS screenshots) for this socket. */
+export const PreviewSubscribeSchema = z.object({
+  type: z.literal('PREVIEW_SUBSCRIBE'),
+  /** Program/Preview frames per second. */
+  fps: z.number().min(0.5).max(10).default(4),
+  /** Width of Program/Preview frames in px; scene thumbnails use half. */
+  width: z.number().int().min(160).max(1280).default(640),
+  /** Also cycle through scene thumbnails. */
+  scenes: z.boolean().default(true),
+});
+
+export const PreviewUnsubscribeSchema = z.object({ type: z.literal('PREVIEW_UNSUBSCRIBE') });
+
+export const ClientMessageSchema = z.discriminatedUnion('type', [
+  HelloSchema,
+  ActionMsgSchema,
+  PingSchema,
+  PreviewSubscribeSchema,
+  PreviewUnsubscribeSchema,
+]);
 
 export type HelloMsg = z.infer<typeof HelloSchema>;
 export type ActionMsg = z.infer<typeof ActionMsgSchema>;
 export type PingMsg = z.infer<typeof PingSchema>;
+export type PreviewSubscribeMsg = z.input<typeof PreviewSubscribeSchema>;
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 // ---------- server -> client ----------
@@ -74,7 +94,24 @@ export interface NoticeMsg {
   text: string;
 }
 
-export type ServerMessage = StateSnapshotMsg | StatePatchMsg | ActionAckMsg | PongMsg | ErrorMsg | NoticeMsg;
+/** One Tier 1 preview image. */
+export interface PreviewFrameMsg {
+  type: 'PREVIEW_FRAME';
+  slot: 'program' | 'preview' | 'scene';
+  scene: string;
+  /** data:image/jpeg;base64,... */
+  image: string;
+  t: number;
+}
+
+export type ServerMessage =
+  | StateSnapshotMsg
+  | StatePatchMsg
+  | ActionAckMsg
+  | PongMsg
+  | ErrorMsg
+  | NoticeMsg
+  | PreviewFrameMsg;
 
 // ---------- HTTP API ----------
 
