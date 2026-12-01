@@ -15,6 +15,7 @@
 //   fg                   -> "<pid>\t<process>\t<title>"
 //   focus     <name,..>  -> "1" focused, "0" not running
 //   win       <min|max|restore> -> ok          acts on the foreground window
+//   running   <name,..>  -> "1" if any of the processes is running
 
 using System;
 using System.Diagnostics;
@@ -235,6 +236,17 @@ namespace Snapdeck
             return "0";
         }
 
+        public static string Running(string names)
+        {
+            foreach (string raw in names.Split(','))
+            {
+                string name = raw.Trim();
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                if (name.Length > 0 && Process.GetProcessesByName(name).Length > 0) return "1";
+            }
+            return "0";
+        }
+
         public static void Window(string op)
         {
             IntPtr h = Native.GetForegroundWindow();
@@ -259,6 +271,7 @@ namespace Snapdeck
                 case "fg": return Windows.Foreground();
                 case "focus": return Windows.Focus(a[0]);
                 case "win": Windows.Window(a[0]); return "";
+                case "running": return Windows.Running(a[0]);
                 default: throw new Exception("unknown command " + cmd);
             }
         }

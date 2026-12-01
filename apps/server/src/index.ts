@@ -9,6 +9,8 @@ import { ConfigWatcher } from './config-watch';
 import { advertise } from './discovery/mdns';
 import { createApp } from './http';
 import { getAddresses } from './net';
+import { AutoMode } from './obs/auto-mode';
+import { ObsBridge } from './obs/bridge';
 import { Pairing } from './pairing/pairing';
 import { initialState, loadDecks } from './state/initial';
 import { Store } from './state/store';
@@ -67,10 +69,22 @@ try {
 const store = new Store(state);
 const pairing = new Pairing({ file: join(config.dataDir, 'devices.json'), codeTtlMs: config.pairCodeTtlMs });
 
+// The hub is created by createApp below; notices raised before then are dropped.
+let notify: (level: 'info' | 'warn' | 'error', text: string) => void = () => {};
+const obs = config.obsEnabled
+  ? new ObsBridge(store, {
+      url: config.obsUrl,
+      password: config.obsPassword,
+      log: (level, msg) => log(`[obs] ${msg}`),
+      notice: (level, text) => notify(level, text),
+    })
+  : undefined;
+
 const { app, hub } = await createApp({
   store,
   pairing,
   os,
+  obs,
   tls,
   serverName: config.serverName,
   clientDist: config.clientDist,
@@ -82,9 +96,13 @@ const { app, hub } = await createApp({
 });
 
 await app.listen({ host: '0.0.0.0', port: config.port });
+notify = (level, text) => hub.notice(level, text);
 
-const monitor = new SystemMonitor(store, os, 400, (m) => app.log.warn(m));
+const monitor = new SystemMonitor(store, os, 400, (m) => app.log.warn(m), () => obs?.poke());
 monitor.start();
+obs?.start();
+const autoMode = new AutoMode(store, config.autoBroadcast, 20_000, (m) => app.log.info(m));
+autoMode.start();
 
 const watcher = new ConfigWatcher(({ file, ok, error }) => {
   if (ok) {
@@ -103,7 +121,8 @@ const mdns = advertise({ name: config.serverName, port: config.port, lanIp: net.
 pairing.on('rotate', printCode);
 pairing.start();
 await printBanner({ name: config.serverName, port: config.port, devPort: config.clientDevPort, tls, net, code: pairing.code });
-log(`  OS adapter: ${os.kind}${os.kind === 'mock' ? ' (system keys are simulated)' : ''}\n`);
+log(`  OS adapter: ${os.kind}${os.kind === 'mock' ? ' (system keys are simulated)' : ''}`);
+log(`  OBS: ${obs ? `${config.obsUrl} (auto-connects when OBS runs)` : 'disabled'} · Auto Broadcast: ${config.autoBroadcast}\n`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -112,8 +131,9 @@ async function shutdown(signal: string) {
   app.log.info(`${signal}: shutting down`);
   pairing.stop();
   monitor.stop();
+  autoMode.stop();
   watcher.close();
-  await Promise.allSettled([mdns.stop(), app.close(), os.dispose?.()]);
+  await Promise.allSettled([mdns.stop(), app.close(), os.dispose?.(), obs?.stop()]);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));

@@ -29,7 +29,12 @@ export interface ObsInput {
 }
 
 export interface ObsState {
+  /** obs64.exe is running (seen by the OS adapter, even without WebSocket). */
+  running: boolean;
+  /** WebSocket session established. */
   connected: boolean;
+  /** Last connection problem worth showing (wrong password, ...). */
+  error: string | null;
   studioMode: boolean;
   programScene: string | null;
   previewScene: string | null;
@@ -71,7 +76,9 @@ export type StateKey = keyof AppState;
 export type StatePatch = Partial<AppState>;
 
 export const emptyObsState = (): ObsState => ({
+  running: false,
   connected: false,
+  error: null,
   studioMode: false,
   programScene: null,
   previewScene: null,

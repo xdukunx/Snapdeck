@@ -126,6 +126,14 @@ describe('static app shell', () => {
     const route = await shellApp.inject({ method: 'GET', url: '/some/page?x=1' });
     expect(route.statusCode).toBe(200);
     expect(route.body).toContain('shell');
+    // A bundle written after startup (rebuild while running) is still served.
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'assets', 'index-NEW456.js'), 'console.log(1)');
+    const fresh = await shellApp.inject({ method: 'GET', url: '/assets/index-NEW456.js' });
+    expect(fresh.statusCode).toBe(200);
+    expect(fresh.headers['cache-control']).toContain('immutable');
+    const api = await shellApp.inject({ method: 'GET', url: '/api/health' });
+    expect(api.json()).toMatchObject({ ok: true });
     await shellApp.close();
   });
 });

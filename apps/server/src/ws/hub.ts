@@ -11,6 +11,7 @@ import {
 } from '@snapdeck/shared';
 import { runAction } from '../actions';
 import type { OSAdapter } from '../adapters/os';
+import type { ObsBridge } from '../obs/bridge';
 import type { Pairing } from '../pairing/pairing';
 import type { PatchEvent, Store } from '../state/store';
 
@@ -30,7 +31,7 @@ export class Hub {
   #liveness: NodeJS.Timeout;
 
   constructor(
-    private readonly ctx: { store: Store; pairing: Pairing; os: OSAdapter; log: FastifyBaseLogger },
+    private readonly ctx: { store: Store; pairing: Pairing; os: OSAdapter; obs?: ObsBridge; log: FastifyBaseLogger },
   ) {
     ctx.store.on('patch', (e) => this.#broadcastPatch(e));
     this.#liveness = setInterval(() => this.#checkLiveness(), LIVENESS_INTERVAL_MS);

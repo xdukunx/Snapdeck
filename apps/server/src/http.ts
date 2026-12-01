@@ -6,6 +6,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions
 import QRCode from 'qrcode';
 import { PairRequestSchema, type PairErrorResponse, type PairResponse } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
+import type { ObsBridge } from './obs/bridge';
 import type { Pairing } from './pairing/pairing';
 import type { Store } from './state/store';
 import type { TlsBundle } from './tls';
@@ -15,6 +16,7 @@ export interface AppDeps {
   store: Store;
   pairing: Pairing;
   os: OSAdapter;
+  obs?: ObsBridge;
   tls: TlsBundle | null;
   serverName: string;
   clientDist: string;
@@ -38,7 +40,7 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
   const opts = deps.tls ? { ...base, https: { key: deps.tls.key, cert: deps.tls.cert } } : base;
   const app = Fastify(opts as FastifyServerOptions) as unknown as FastifyInstance;
 
-  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, log: app.log });
+  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, obs: deps.obs, log: app.log });
   app.addHook('onClose', async () => hub.close());
 
   await app.register(fastifyWebsocket, {
@@ -83,7 +85,9 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
     await app.register(fastifyStatic, {
       root: deps.clientDist,
       prefix: '/',
-      wildcard: false,
+      // Resolve files per request: with wildcard:false only files present at
+      // startup get routes, so a rebuild while running would 404 the new bundles.
+      wildcard: true,
       setHeaders(reply, path) {
         if (/[\\/]assets[\\/]/.test(path)) reply.header('cache-control', 'public, max-age=31536000, immutable');
         else reply.header('cache-control', 'no-cache');

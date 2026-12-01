@@ -81,6 +81,27 @@ and shows the error as a toast on the decks.
 
 Set `OS_ADAPTER=mock` in `.env` to simulate system actions (no keys sent, volume in memory).
 
+## OBS (broadcast mode)
+
+1. OBS → Tools → WebSocket Server Settings → Enable WebSocket server. Copy the password
+   into `OBS_PASSWORD` in `.env` (or turn authentication off for a trusted PC).
+2. Start Snapdeck. It connects to `OBS_URL` (default `ws://127.0.0.1:4455`) whenever OBS
+   is running and reconnects on its own after OBS restarts.
+
+| On the deck | OBS behaviour |
+|---|---|
+| Scene key | Studio Mode: cue to Preview (green tally). Otherwise: switch Program (red tally). |
+| CUT | Preview → Program as a hard cut, whatever transition is selected (the selected one is restored). |
+| AUTO | Preview → Program with the selected transition (Fade, Stinger, …). |
+| Stream / Record / Replay Buf / Studio keys | Toggle the output; the LED follows OBS's real state. |
+| Save Clip | Saves the replay buffer. |
+| Mixer | Mute and fader per audio source, on the same curve as the OBS mixer. |
+
+**Auto Broadcast Mode** (`AUTO_BROADCAST`): `running` (default) flips decks that follow
+the PC to Broadcast while OBS is open; `focused` only while OBS is focused or live
+(with a 20 s grace period); `off` never. The Auto Lock key freezes the current mode.
+The iPad is pinned to Broadcast by default, the iPhone follows the PC.
+
 ## How sync works
 
 - The client opens the WebSocket before React mounts and draws the last cached

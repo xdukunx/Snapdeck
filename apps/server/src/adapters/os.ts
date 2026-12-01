@@ -18,6 +18,8 @@ export interface OSAdapter {
   applyLayout(layout: string): Promise<void>;
   launchApp(app: string): Promise<void>;
   sendHotkey(keys: string[]): Promise<void>;
+  /** Whether a process (name without .exe) is running; omitted when the adapter cannot tell. */
+  isProcessRunning?(names: string[]): Promise<boolean>;
   /** ms timestamp of the last volume/mute write, so pollers can skip stale reads. */
   readonly lastVolumeWriteAt?: number;
   dispose?(): Promise<void>;

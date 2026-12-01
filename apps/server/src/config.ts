@@ -24,8 +24,10 @@ export interface ServerConfig {
   osAdapter: 'auto' | 'mock';
   dataDir: string;
   clientDist: string;
+  obsEnabled: boolean;
   obsUrl: string;
   obsPassword: string;
+  autoBroadcast: 'running' | 'focused' | 'off';
 }
 
 const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
@@ -59,7 +61,9 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     osAdapter: process.env.OS_ADAPTER === 'mock' ? 'mock' : 'auto',
     dataDir: join(rootDir, 'data'),
     clientDist: join(rootDir, 'apps', 'client', 'dist'),
-    obsUrl: process.env.OBS_URL ?? 'ws://127.0.0.1:4455',
+    obsEnabled: process.env.OBS_ENABLED !== 'false',
+    obsUrl: process.env.OBS_URL || 'ws://127.0.0.1:4455',
     obsPassword: process.env.OBS_PASSWORD ?? '',
+    autoBroadcast: (['running', 'focused', 'off'] as const).find((r) => r === process.env.AUTO_BROADCAST) ?? 'running',
   };
 }

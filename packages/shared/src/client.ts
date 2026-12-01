@@ -20,4 +20,4 @@ export type {
   StateSnapshotMsg,
 } from './protocol';
 export * from './constants';
-export { applyOptimistic } from './optimistic';
+export { applyOptimistic, dbToFader, faderToDb } from './optimistic';

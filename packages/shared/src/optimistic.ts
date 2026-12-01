@@ -5,9 +5,10 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 
 /**
  * Predicts an action's effect so the UI can update before the server answers.
- * Returns the same object when the action has no predictable state effect.
+ * Returns the same object when the action has no predictable state effect
+ * (stream/record toggles wait for OBS to confirm: they can fail or take time).
  * The server's mock adapter uses the same function, so prediction and truth
- * agree whenever the OS call succeeds.
+ * agree whenever the call succeeds.
  */
 export function applyOptimistic(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -24,7 +25,36 @@ export function applyOptimistic(state: AppState, action: Action): AppState {
       return { ...state, mode: action.mode };
     case 'deck.autoSwitchLock.toggle':
       return { ...state, autoSwitchLock: !state.autoSwitchLock };
+
+    case 'obs.scene.select':
+      if (!state.obs.connected) return state;
+      return state.obs.studioMode
+        ? { ...state, obs: { ...state.obs, previewScene: action.scene } }
+        : { ...state, obs: { ...state.obs, programScene: action.scene } };
+    case 'obs.scene.program':
+      if (!state.obs.connected) return state;
+      return { ...state, obs: { ...state.obs, programScene: action.scene } };
+    case 'obs.input.mute.toggle':
+      return {
+        ...state,
+        obs: {
+          ...state.obs,
+          inputs: state.obs.inputs.map((i) => (i.name === action.input ? { ...i, muted: !i.muted } : i)),
+        },
+      };
+    case 'obs.input.volume.set':
+      return {
+        ...state,
+        obs: {
+          ...state.obs,
+          inputs: state.obs.inputs.map((i) => (i.name === action.input ? { ...i, volumeDb: action.db } : i)),
+        },
+      };
     default:
       return state;
   }
 }
+
+/** OBS-style fader curve: position 0..1 <-> dB. Cubic, like the OBS mixer. */
+export const faderToDb = (pos: number) => (pos <= 0 ? -100 : Math.max(-100, 20 * Math.log10(Math.pow(clamp(pos, 0, 1), 3))));
+export const dbToFader = (db: number) => (db <= -100 ? 0 : clamp(Math.cbrt(Math.pow(10, db / 20)), 0, 1));

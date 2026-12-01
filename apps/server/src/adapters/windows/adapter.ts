@@ -96,6 +96,10 @@ export class WindowsOSAdapter implements OSAdapter {
     this.launcher(cmd, args.map(expandEnv), cwd ? expandEnv(cwd) : undefined);
   }
 
+  async isProcessRunning(names: string[]) {
+    return (await this.call('running', names.join(','))) === '1';
+  }
+
   async sendHotkey(keys: string[]) {
     if (isLockCombo(keys)) {
       await this.call('lock');

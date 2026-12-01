@@ -38,7 +38,20 @@ function ledOn(def: DeckButtonDef, s: AppState | null): boolean {
   if (!s || !def.led) return false;
   if (def.led === 'muted') return s.system.muted;
   if (def.led === 'autoSwitchLock') return s.autoSwitchLock;
-  if (def.led === 'broadcast') return s.mode === 'broadcast';
+  switch (def.led) {
+    case 'broadcast':
+      return s.mode === 'broadcast';
+    case 'obsConnected':
+      return s.obs.connected;
+    case 'streaming':
+      return s.obs.streaming;
+    case 'recording':
+      return s.obs.recording;
+    case 'replayBuffer':
+      return s.obs.replayBuffer;
+    case 'studioMode':
+      return s.obs.studioMode;
+  }
   return false;
 }
 

@@ -126,6 +126,17 @@ textarea {
 }
 .keywell.is-wide > .keycap {
   border-radius: 19px;
+  flex-direction: row;
+  gap: 10px;
+}
+.keywell.is-wide .key-icon {
+  width: auto;
+  height: 46%;
+}
+.keywell.is-wide .key-label {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .keycap[data-accent='true'] {
   --glow: 13%;

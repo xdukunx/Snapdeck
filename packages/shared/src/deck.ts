@@ -5,7 +5,16 @@ import { ActionSchema } from './actions';
 export const ReadoutSchema = z.enum(['volume', 'mode']);
 
 /** States that light a key's LED/backlight in its accent color. */
-export const LedSchema = z.enum(['muted', 'autoSwitchLock', 'broadcast']);
+export const LedSchema = z.enum([
+  'muted',
+  'autoSwitchLock',
+  'broadcast',
+  'obsConnected',
+  'streaming',
+  'recording',
+  'replayBuffer',
+  'studioMode',
+]);
 
 export const DeckButtonSchema = z.object({
   id: z.string().min(1),

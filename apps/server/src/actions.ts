@@ -1,15 +1,28 @@
 import type { Action } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
+import type { ObsBridge } from './obs/bridge';
 import type { Store } from './state/store';
 
 const clamp = (n: number) => Math.min(100, Math.max(0, Math.round(n)));
 
+export interface ActionContext {
+  store: Store;
+  os: OSAdapter;
+  obs?: ObsBridge;
+}
+
+function requireObs(ctx: ActionContext): ObsBridge {
+  if (!ctx.obs) throw new Error('OBS integration is disabled');
+  return ctx.obs;
+}
+
 /**
  * Runs one action against the adapters and writes the resulting truth to the
  * store. Store patches are emitted before this resolves, so clients always
- * receive the new state before the ACTION_ACK.
+ * receive the new state before the ACTION_ACK. OBS state arrives through OBS
+ * events instead, usually within a few milliseconds.
  */
-export async function runAction(action: Action, ctx: { store: Store; os: OSAdapter }): Promise<void> {
+export async function runAction(action: Action, ctx: ActionContext): Promise<void> {
   const { store, os } = ctx;
   const sys = store.state.system;
 
@@ -43,12 +56,37 @@ export async function runAction(action: Action, ctx: { store: Store; os: OSAdapt
       return os.launchApp(action.app);
     case 'system.hotkey':
       return os.sendHotkey(action.keys);
+
     case 'deck.mode.set':
       store.update({ mode: action.mode });
       return;
     case 'deck.autoSwitchLock.toggle':
       store.update({ autoSwitchLock: !store.state.autoSwitchLock });
       return;
+
+    case 'obs.scene.select':
+      return requireObs(ctx).selectScene(action.scene);
+    case 'obs.scene.program':
+      return requireObs(ctx).programScene(action.scene);
+    case 'obs.transition.cut':
+      return requireObs(ctx).cut();
+    case 'obs.transition.auto':
+      return requireObs(ctx).auto();
+    case 'obs.studioMode.toggle':
+      return requireObs(ctx).toggleStudioMode();
+    case 'obs.stream.toggle':
+      return requireObs(ctx).toggleStream();
+    case 'obs.record.toggle':
+      return requireObs(ctx).toggleRecord();
+    case 'obs.replay.toggle':
+      return requireObs(ctx).toggleReplayBuffer();
+    case 'obs.replay.save':
+      return requireObs(ctx).saveReplayBuffer();
+    case 'obs.input.mute.toggle':
+      return requireObs(ctx).toggleInputMute(action.input);
+    case 'obs.input.volume.set':
+      return requireObs(ctx).setInputVolume(action.input, action.db);
+
     case 'noop':
       return;
   }
