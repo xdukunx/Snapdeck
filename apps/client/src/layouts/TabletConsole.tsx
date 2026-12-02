@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DeckPage } from '@snapdeck/shared/client';
 import { Monitor, MonitorMessage } from '../broadcast/Monitor';
-import { MultiviewOverlay, ScreenshotMultiview } from '../broadcast/Multiview';
+import { HdMultiview, MultiviewOverlay, ScreenshotMultiview } from '../broadcast/Multiview';
 import { usePreviewFeed } from '../broadcast/previewBus';
 import { WhepPlayer } from '../broadcast/WhepPlayer';
 import { useDeck } from '../store/deck';
@@ -50,7 +50,7 @@ export function TabletConsole({ page }: { page: DeckPage }) {
     }
   };
   const { obs } = sw;
-  const features = useDeck((s) => s.view?.server.features) ?? { screenshots: false, whep: false };
+  const features = useDeck((s) => s.view?.server.features) ?? { screenshots: false, whep: false, liveLayout: 'hd' as const };
   const layout = useDeck((s) => s.view?.decks.multiview?.layout);
   const [tier, setTierState] = useState<Tier>(loadTier);
   const [whepState, setWhepState] = useState('idle');
@@ -63,7 +63,10 @@ export function TabletConsole({ page }: { page: DeckPage }) {
     }
   };
   // Screenshots only while they are on screen and OBS is connected.
+  const hd = features.whep && features.liveLayout === 'hd';
+  // Snap: everything from screenshots. Live HD: only the scene tiles (Preview/Program come from video).
   usePreviewFeed(tier === 'snap' && obs.connected && !sw.demo, { fps: 4, width: 640 });
+  usePreviewFeed(tier === 'live' && hd && obs.connected && !sw.demo, { fps: 4, width: 800, main: false });
 
   const deckPage: DeckPage = { ...page, buttons: page.buttons.filter((b) => b.widget !== 'touch-strip' && b.widget !== 'volume-slider') };
 
@@ -143,9 +146,12 @@ export function TabletConsole({ page }: { page: DeckPage }) {
   function monitorBody() {
     // Tier 2 does not need OBS WebSocket: go2rtc can stream the Multiview on its own.
     if (tier === 'live' && features.whep) {
+      const player = <WhepPlayer onState={(s, d) => setWhepState(s === 'failed' ? d ?? 'failed' : s)} />;
+      // Live HD: Preview | Program video on top, screenshot scene tiles below.
+      if (hd) return <HdMultiview sw={sw} video={player} />;
       return (
         <>
-          <WhepPlayer onState={(s, d) => setWhepState(s === 'failed' ? d ?? 'failed' : s)} />
+          {player}
           <MultiviewOverlay sw={sw} layout={layout} />
         </>
       );

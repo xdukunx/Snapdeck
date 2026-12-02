@@ -27,7 +27,17 @@ ffmpeg:
 # constrained baseline for Safari). 6 Mbit/s CBR, keyframe every 2 s.
 streams:
   # ---------------------------------------------------------------------------
-  # A) OBS Multiview projector window (default).
+  # HD) Live HD (default): Preview | Program side by side, each a full 1280x720.
+  #    Snapdeck opens OBS's Preview and Program projectors through OBS WebSocket,
+  #    sizes them to exactly 1280x720 and parks them off-screen, where OBS keeps
+  #    rendering them and Windows Graphics Capture still reads them. One
+  #    2560x720 stream (H.264 level 4.1) keeps the two in sync; the iPad shows
+  #    scene thumbnails from OBS screenshots underneath.
+  hd:
+    - "exec:ffmpeg -hide_banner -loglevel error -f lavfi -i \"gfxcapture=window_title='^Projector - Preview':capture_cursor=0:max_framerate=30:width=1280:height=720:resize_mode=scale_aspect\" -f lavfi -i \"gfxcapture=window_title='^Projector - Program':capture_cursor=0:max_framerate=30:width=1280:height=720:resize_mode=scale_aspect\" -filter_complex \"[0:v]hwdownload,format=bgra[a];[1:v]hwdownload,format=bgra[b];[a][b]hstack=inputs=2,fps=30,format=yuv420p[v]\" -map \"[v]\" -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 12M -maxrate 12M -bufsize 6M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+
+  # ---------------------------------------------------------------------------
+  # A) OBS Multiview projector window.
   #    Snapdeck opens it through OBS WebSocket when an iPad picks Live; by hand:
   #    right-click the OBS preview -> Multiview (Windowed). OBS 32 (English)
   #    titles it "Projector - Multiview".

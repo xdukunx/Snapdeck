@@ -48,11 +48,11 @@ export function useFrame(key: string): string | undefined {
  */
 export function usePreviewFeed(enabled: boolean, opts: Omit<PreviewSubscribeMsg, 'type'> = {}): void {
   const conn = useDeck((s) => s.conn);
-  const { fps = 4, width = 640, scenes = true } = opts;
+  const { fps = 4, width = 640, scenes = true, main = true } = opts;
 
   useEffect(() => {
     if (!enabled || conn !== 'open') return;
-    const sub = () => connection.send({ type: 'PREVIEW_SUBSCRIBE', fps, width, scenes });
+    const sub = () => connection.send({ type: 'PREVIEW_SUBSCRIBE', fps, width, scenes, main });
     const unsub = () => connection.send({ type: 'PREVIEW_UNSUBSCRIBE' });
     const onVis = () => (document.visibilityState === 'visible' ? sub() : unsub());
     if (document.visibilityState === 'visible') sub();
@@ -61,5 +61,5 @@ export function usePreviewFeed(enabled: boolean, opts: Omit<PreviewSubscribeMsg,
       document.removeEventListener('visibilitychange', onVis);
       unsub();
     };
-  }, [enabled, conn, fps, width, scenes]);
+  }, [enabled, conn, fps, width, scenes, main]);
 }

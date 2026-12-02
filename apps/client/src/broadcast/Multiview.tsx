@@ -65,6 +65,63 @@ function ScreenshotTile({ cell, sw }: { cell: Cell; sw: Switcher }) {
 }
 
 /**
+ * Live HD: the top half is the Preview | Program video at full resolution
+ * (rendered by the caller), the bottom half is scene thumbnails from OBS
+ * screenshots. Same geometry as OBS's "top" Multiview layouts, so it reads
+ * like a hardware multiviewer.
+ */
+export function HdMultiview({ sw, video }: { sw: Switcher; video: React.ReactNode }) {
+  const scenes = sw.busScenes;
+  const cells = multiviewCells(scenes.length > 8 ? 'top-18' : 'top-8');
+  return (
+    <div className="absolute inset-0">
+      <div className="absolute inset-x-0 top-0 h-1/2 bg-black">{video}</div>
+      {cells.map((c) => {
+        if (c.kind !== 'scene') {
+          const scene = c.kind === 'program' ? sw.obs.programScene : sw.obs.previewScene;
+          const tally = c.kind === 'program' ? 'program' : sw.obs.studioMode ? 'preview' : null;
+          return (
+            <div key={c.kind} className="pointer-events-none absolute" style={{ ...pos(c), boxShadow: tally ? TALLY_RING[tally] : undefined }}>
+              <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-zinc-100">
+                {c.kind.toUpperCase()}
+                {scene ? ` · ${scene}` : ''}
+              </span>
+            </div>
+          );
+        }
+        const name = scenes[c.index];
+        return name ? <HdSceneTile key={`s-${c.index}`} cell={c} sw={sw} scene={name} /> : <div key={`s-${c.index}`} className="absolute border border-black bg-[#07080a]" style={pos(c)} />;
+      })}
+    </div>
+  );
+}
+
+function HdSceneTile({ cell, sw, scene }: { cell: Cell; sw: Switcher; scene: string }) {
+  const image = useFrame(`scene:${scene}`);
+  const tally: Tally = scene === sw.obs.programScene ? 'program' : scene === sw.obs.previewScene ? 'preview' : null;
+  return (
+    <button
+      type="button"
+      disabled={!sw.live}
+      aria-label={`Cue ${scene}`}
+      className="absolute overflow-hidden border border-black bg-[#07080a] outline-none active:brightness-125"
+      style={pos(cell)}
+      onPointerDown={(e) => e.button === 0 && sw.live && sw.select(scene)}
+    >
+      {image ? (
+        <img src={image} alt="" decoding="async" draggable={false} className="h-full w-full object-cover" />
+      ) : (
+        <span className="absolute inset-0 grid place-items-center text-[11px] text-zinc-600">{scene}</span>
+      )}
+      <span className="pointer-events-none absolute inset-0" style={tally ? { boxShadow: TALLY_RING[tally] } : undefined} />
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/65 px-1.5 py-0.5 text-left text-[10px] font-semibold tracking-wide text-zinc-200">
+        {scene}
+      </span>
+    </button>
+  );
+}
+
+/**
  * Tier 2 overlay: transparent hitboxes and tally rings laid exactly over the
  * live Multiview video. Tapping a camera box switches OBS.
  */

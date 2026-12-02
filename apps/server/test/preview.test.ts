@@ -75,6 +75,18 @@ describe('PreviewService (Tier 1)', () => {
     p.dispose();
   });
 
+  it('Live HD: scene tiles only, two per round, when nobody wants Program/Preview', async () => {
+    const { shots, shooter } = fakeShooter();
+    const p = new PreviewService(obsStore(), shooter);
+    const s = sink();
+    p.subscribe(s, { fps: 1, width: 800, scenes: true, main: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.frames.every((f) => f.slot === 'scene')).toBe(true);
+    expect(s.frames.map((f) => f.scene)).toEqual(['Cam 1', 'Cam 2']);
+    expect(shots.every(([, w]) => w === 400)).toBe(true);
+    p.dispose();
+  });
+
   it('stops while OBS is disconnected and resumes when it is back', async () => {
     const store = obsStore(false);
     const { shooter } = fakeShooter();

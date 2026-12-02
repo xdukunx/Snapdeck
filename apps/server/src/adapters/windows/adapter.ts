@@ -96,6 +96,10 @@ export class WindowsOSAdapter implements OSAdapter {
     this.launcher(cmd, args.map(expandEnv), cwd ? expandEnv(cwd) : undefined);
   }
 
+  async parkWindow(title: string, width: number, height: number) {
+    return this.call('park', title, String(Math.round(width)), String(Math.round(height)));
+  }
+
   async hasWindow(title: string) {
     return (await this.call('haswin', title)) === '1';
   }

@@ -79,6 +79,12 @@ export interface ServerInfo {
     screenshots: boolean;
     /** Tier 2: a WHEP endpoint (go2rtc / MediaMTX) is configured. */
     whep: boolean;
+    /**
+     * What the Tier 2 video contains: 'hd' = Preview | Program side by side at
+     * full resolution (scene tiles come from screenshots); 'multiview' = the
+     * whole OBS Multiview as one picture.
+     */
+    liveLayout: 'hd' | 'multiview';
   };
 }
 

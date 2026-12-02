@@ -12,6 +12,8 @@ export interface PreviewOptions {
   fps: number;
   width: number;
   scenes: boolean;
+  /** Program/Preview frames (default true). */
+  main?: boolean;
 }
 
 /** Anything that can grab a source screenshot (the OBS bridge). */
@@ -67,16 +69,18 @@ export class PreviewService {
     this.#stop();
   }
 
-  #rate(): { fps: number; width: number; scenes: boolean } {
+  #rate(): { fps: number; width: number; scenes: boolean; main: boolean } {
     let fps = 0;
     let width = 0;
     let scenes = false;
+    let main = false;
     for (const s of this.#subs) {
       fps = Math.max(fps, s.opts.fps);
       width = Math.max(width, s.opts.width);
       scenes ||= s.opts.scenes;
+      main ||= s.opts.main !== false;
     }
-    return { fps, width, scenes };
+    return { fps, width, scenes, main };
   }
 
   #intervalMs = 0;
@@ -105,13 +109,17 @@ export class PreviewService {
     if (!obs.connected) return;
     this.#busy = true;
     try {
-      const { width, scenes } = this.#rate();
+      const { width, scenes, main } = this.#rate();
       const jobs: Array<{ slot: PreviewFrameMsg['slot']; scene: string; width: number }> = [];
-      if (obs.programScene) jobs.push({ slot: 'program', scene: obs.programScene, width });
-      if (obs.studioMode && obs.previewScene) jobs.push({ slot: 'preview', scene: obs.previewScene, width });
+      if (main && obs.programScene) jobs.push({ slot: 'program', scene: obs.programScene, width });
+      if (main && obs.studioMode && obs.previewScene) jobs.push({ slot: 'preview', scene: obs.previewScene, width });
       if (scenes && obs.scenes.length) {
-        const scene = obs.scenes[this.#sceneCursor++ % obs.scenes.length]!.name;
-        jobs.push({ slot: 'scene', scene, width: Math.max(160, Math.round(width / 2)) });
+        // Without Program/Preview to grab, spend the budget on scene tiles instead.
+        const perTick = main ? 1 : Math.min(2, obs.scenes.length);
+        for (let i = 0; i < perTick; i++) {
+          const scene = obs.scenes[this.#sceneCursor++ % obs.scenes.length]!.name;
+          jobs.push({ slot: 'scene', scene, width: Math.max(160, Math.round(width / 2)) });
+        }
       }
 
       const frames = await Promise.allSettled(

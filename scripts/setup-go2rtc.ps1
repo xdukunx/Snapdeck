@@ -79,6 +79,8 @@ if ((Test-Path $yaml) -and -not $Force) {
 } else {
   $text = Get-Content (Join-Path $root 'docs\go2rtc.yaml') -Raw
   $text = $text.Replace($encoders.nvenc, $encoders[$Encoder])
+  # The HD stream runs at 12 Mbit/s; carry the encoder swap over to it too.
+  $text = $text.Replace($encoders.nvenc.Replace('-b:v 6M -maxrate 6M -bufsize 3M', '-b:v 12M -maxrate 12M -bufsize 6M'), $encoders[$Encoder].Replace('6M', '12M'))
   $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
     $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Hyper-V|Loopback'
   } | Sort-Object { if ($_.InterfaceAlias -match 'Tailscale') { 0 } else { 1 } } | Select-Object -ExpandProperty IPAddress

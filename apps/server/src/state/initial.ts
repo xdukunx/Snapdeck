@@ -20,7 +20,7 @@ export function loadDecks(path: string): DeckConfig {
 export function initialState(
   serverName: string,
   decks: DeckConfig,
-  features: AppState['server']['features'] = { screenshots: false, whep: false },
+  features: AppState['server']['features'] = { screenshots: false, whep: false, liveLayout: 'hd' },
 ): AppState {
   return {
     mode: 'system',

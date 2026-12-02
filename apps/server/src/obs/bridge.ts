@@ -190,10 +190,13 @@ export class ObsBridge {
     }
   }
 
-  /** Opens a windowed Multiview projector (what Tier 2 live preview captures). */
-  async openMultiviewProjector(): Promise<void> {
+  /** Opens a windowed projector of OBS's Preview, Program or Multiview (what Tier 2 live preview captures). */
+  async openProjector(kind: 'preview' | 'program' | 'multiview'): Promise<void> {
     this.#requireConnected();
-    await this.#client.call('OpenVideoMixProjector', { videoMixType: 'OBS_WEBSOCKET_VIDEO_MIX_TYPE_MULTIVIEW', monitorIndex: -1 });
+    await this.#client.call('OpenVideoMixProjector', {
+      videoMixType: `OBS_WEBSOCKET_VIDEO_MIX_TYPE_${kind.toUpperCase()}`,
+      monitorIndex: -1,
+    });
   }
 
   // ---------- audio / outputs ----------

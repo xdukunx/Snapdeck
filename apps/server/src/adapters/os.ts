@@ -22,6 +22,8 @@ export interface OSAdapter {
   isProcessRunning?(names: string[]): Promise<boolean>;
   /** Whether a visible window with exactly this title exists; omitted when the adapter cannot tell. */
   hasWindow?(title: string): Promise<boolean>;
+  /** Give a window an exact client size and move it off-screen without activating it. */
+  parkWindow?(title: string, width: number, height: number): Promise<string>;
   /** ms timestamp of the last volume/mute write, so pollers can skip stale reads. */
   readonly lastVolumeWriteAt?: number;
   dispose?(): Promise<void>;

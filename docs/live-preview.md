@@ -34,16 +34,36 @@ up, so a slow phone never slows down the others.
    not minimized; it can sit behind other windows (it is captured with Windows
    Graphics Capture, which reads the window itself, not the screen). If OBS runs in
    another language, set `MULTIVIEW_WINDOW` in `.env` to the projector's title.
-4. `.env`: `WHEP_URL=http://127.0.0.1:1984/api/webrtc?src=multiview`
-   (`src=test` for the test pattern).
+4. `.env`: `WHEP_URL=http://127.0.0.1:1984/api/webrtc?src=hd`
+   (`src=multiview` for the whole OBS Multiview, `src=test` for the test pattern).
 5. `pnpm firewall` (adds UDP/TCP 8555), then restart Snapdeck.
 6. On the iPad, choose **Live**. The dot next to it turns green when video plays.
+
+### Live HD (default)
+
+`WHEP_URL=...?src=hd`. The iPad monitor's top half is a real 30 fps video of
+**Preview | Program at full 1280×720 each**; the bottom half is scene tiles from OBS
+screenshots (two refreshed per round, so each updates about every second).
+
+When an iPad picks Live, Snapdeck opens OBS's Preview and Program projectors if they
+are not open, gives each exactly 1280×720 and parks them off-screen. OBS keeps
+rendering them there and Windows Graphics Capture still reads them, so nothing
+covers your desktop. Don't close or minimize them while Live is in use; if you do,
+the next Live request opens them again.
+
+Why not the OBS Multiview? It squeezes ten pictures into one 1280×720 frame, so
+each scene tile is only about 320×180 before compression. Why not screenshots at
+30 fps? About 300 screenshots a second (render, GPU readback, JPEG, base64) would
+load OBS and the network far more than one hardware-encoded video.
+
+`src=multiview` is still available for the whole Multiview as one picture.
 
 ### Sources in go2rtc.yaml
 
 | Stream | Capture | Encode | Use when |
 |---|---|---|---|
-| `multiview` (default) | Windows Graphics Capture of the Multiview projector window (GPU; works when covered) | GPU | Normal use (ffmpeg 8+) |
+| `hd` (default) | Windows Graphics Capture of the Preview and Program projectors, side by side 2560×720 at 12 Mbit/s | GPU | Live HD |
+| `multiview` | Windows Graphics Capture of the Multiview projector window (GPU; works when covered) | GPU | Whole Multiview as one picture (ffmpeg 8+) |
 | `multiview_gdi` | gdigrab of the same window (copies the screen area, so it must stay uncovered) | GPU | Older ffmpeg only |
 | `program` | OBS Virtual Camera | GPU | Program only, no Multiview |
 | `test` | Test pattern | GPU | Checking the setup without OBS |

@@ -97,7 +97,7 @@ export class Hub {
         client.unpreview?.();
         client.unpreview = this.ctx.preview?.subscribe(
           { send: (f) => socket.readyState === socket.OPEN && socket.send(f), buffered: () => socket.bufferedAmount },
-          { fps: msg.fps, width: msg.width, scenes: msg.scenes },
+          { fps: msg.fps, width: msg.width, scenes: msg.scenes, main: msg.main },
         );
         return;
       }

@@ -33,8 +33,10 @@ export interface ServerConfig {
   /** Empty OBS scene used for fade to black, and the fade length. */
   ftbScene: string;
   ftbMs: number;
-  /** Title of OBS's windowed Multiview projector, which Live preview captures. */
+  /** Titles of OBS's windowed projectors, which Live preview captures. */
   multiviewWindow: string;
+  previewWindow: string;
+  programWindow: string;
 }
 
 const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
@@ -76,5 +78,7 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     ftbScene: process.env.FTB_SCENE?.trim() || 'FTB',
     ftbMs: int('FTB_MS', 1000),
     multiviewWindow: process.env.MULTIVIEW_WINDOW?.trim() || 'Projector - Multiview',
+    previewWindow: process.env.PREVIEW_WINDOW?.trim() || 'Projector - Preview',
+    programWindow: process.env.PROGRAM_WINDOW?.trim() || 'Projector - Program',
   };
 }

@@ -17,6 +17,7 @@
 //   win       <min|max|restore> -> ok          acts on the foreground window
 //   running   <name,..>  -> "1" if any of the processes is running
 //   haswin    <title>    -> "1" if a visible window has exactly this title
+//   park      <title> <w> <h> -> "WxH"         exact client size, moved off-screen, not activated
 
 using System;
 using System.Diagnostics;
@@ -144,6 +145,17 @@ namespace Snapdeck
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] public static extern bool LockWorkStation();
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+        [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        public const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+        public const int SM_XVIRTUALSCREEN = 76;
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
@@ -240,6 +252,32 @@ namespace Snapdeck
             return "0";
         }
 
+        /// <summary>
+        /// Gives a window an exact client size and moves it left of every monitor,
+        /// without activating it. OBS keeps rendering projectors there and Windows
+        /// Graphics Capture still reads them, so they stay out of the user's way.
+        /// Returns the resulting client size "WxH".
+        /// </summary>
+        public static string Park(string title, int clientW, int clientH)
+        {
+            IntPtr h = Native.FindWindow(null, title);
+            if (h == IntPtr.Zero) throw new Exception("no window titled " + title);
+            int x = Native.GetSystemMetrics(Native.SM_XVIRTUALSCREEN) - clientW - 400;
+            // Two passes: the first learns the frame size, the second corrects for it.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Native.RECT wr, cr;
+                Native.GetWindowRect(h, out wr);
+                Native.GetClientRect(h, out cr);
+                int frameW = (wr.Right - wr.Left) - (cr.Right - cr.Left);
+                int frameH = (wr.Bottom - wr.Top) - (cr.Bottom - cr.Top);
+                Native.SetWindowPos(h, IntPtr.Zero, x, 100, clientW + frameW, clientH + frameH, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+            }
+            Native.RECT fin;
+            Native.GetClientRect(h, out fin);
+            return (fin.Right - fin.Left).ToString(CultureInfo.InvariantCulture) + "x" + (fin.Bottom - fin.Top).ToString(CultureInfo.InvariantCulture);
+        }
+
         /// <summary>"1" if a visible top-level window has exactly this title.</summary>
         public static string HasWindow(string title)
         {
@@ -292,6 +330,7 @@ namespace Snapdeck
                 case "win": Windows.Window(a[0]); return "";
                 case "running": return Windows.Running(a[0]);
                 case "haswin": return Windows.HasWindow(a[0]);
+                case "park": return Windows.Park(a[0], int.Parse(a[1], CultureInfo.InvariantCulture), int.Parse(a[2], CultureInfo.InvariantCulture));
                 default: throw new Exception("unknown command " + cmd);
             }
         }
@@ -299,6 +338,10 @@ namespace Snapdeck
         [MTAThread]
         static int Main()
         {
+            // Real pixels, not DPI-virtualised ones (displays scaled to 125% etc.):
+            // per-monitor v2 where available, system-aware otherwise.
+            try { if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-4))) Native.SetProcessDPIAware(); }
+            catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
             Console.InputEncoding = new UTF8Encoding(false);
             Console.OutputEncoding = new UTF8Encoding(false);
             TextWriter output = Console.Out;

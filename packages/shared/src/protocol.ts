@@ -35,6 +35,8 @@ export const PreviewSubscribeSchema = z.object({
   width: z.number().int().min(160).max(1280).default(640),
   /** Also cycle through scene thumbnails. */
   scenes: z.boolean().default(true),
+  /** Program/Preview frames too (off when they come from Live HD video). */
+  main: z.boolean().default(true),
 });
 
 export const PreviewUnsubscribeSchema = z.object({ type: z.literal('PREVIEW_UNSUBSCRIBE') });

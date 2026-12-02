@@ -60,6 +60,7 @@ const net = getAddresses();
 const state = initialState(config.serverName, loadDecks(config.decksPath), {
   screenshots: config.obsEnabled,
   whep: !!config.whepUrl,
+  liveLayout: 'hd',
 });
 state.system.adapter = os.kind;
 try {
@@ -85,23 +86,44 @@ const obs = config.obsEnabled
     })
   : undefined;
 
+/** HD = Preview | Program at full size (WHEP_URL ...src=hd); otherwise the OBS Multiview picture. */
+const liveLayout: 'hd' | 'multiview' = /[?&]src=multiview(_gdi)?(&|$)/.test(config.whepUrl) ? 'multiview' : 'hd';
+state.server.features.liveLayout = liveLayout;
+
 /**
- * Live preview captures OBS's windowed Multiview projector. If an iPad asks
- * for it and the window is not open, open it through OBS and wait for it to
- * appear, so go2rtc finds it when it starts the capture.
+ * Live preview captures OBS projector windows. Before an iPad's WHEP offer is
+ * forwarded, make sure they exist: open any that are missing through OBS and
+ * wait for them to appear. For Live HD, also size Preview and Program to
+ * exactly 1280x720 and park them off-screen (OBS keeps rendering them there
+ * and Windows Graphics Capture still reads them).
  */
-async function ensureMultiviewProjector(): Promise<void> {
-  if (!obs?.connected || !os.hasWindow || !/[?&]src=multiview(&|$)/.test(config.whepUrl)) return;
-  if (await os.hasWindow(config.multiviewWindow)) return;
-  await obs.openMultiviewProjector();
-  for (let i = 0; i < 15; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    if (await os.hasWindow(config.multiviewWindow)) {
-      log(`[preview] opened the OBS Multiview projector for Live preview`);
-      return;
+async function ensureLiveProjectors(): Promise<void> {
+  if (!obs?.connected || !os.hasWindow || !config.whepUrl || /[?&]src=test(&|$)/.test(config.whepUrl)) return;
+  const wanted: Array<{ kind: 'preview' | 'program' | 'multiview'; title: string }> =
+    liveLayout === 'hd'
+      ? [
+          { kind: 'preview', title: config.previewWindow },
+          { kind: 'program', title: config.programWindow },
+        ]
+      : [{ kind: 'multiview', title: config.multiviewWindow }];
+
+  for (const w of wanted) {
+    if (await os.hasWindow(w.title)) continue;
+    await obs.openProjector(w.kind);
+    let appeared = false;
+    for (let i = 0; i < 15 && !appeared; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      appeared = await os.hasWindow(w.title);
     }
+    log(
+      appeared
+        ? `[preview] opened the OBS ${w.kind} projector for Live preview`
+        : `[preview] asked OBS for a ${w.kind} projector, but no window titled "${w.title}" appeared (set ${w.kind.toUpperCase()}_WINDOW if OBS uses another language)`,
+    );
   }
-  log(`[preview] asked OBS for a Multiview projector, but no window titled "${config.multiviewWindow}" appeared (set MULTIVIEW_WINDOW if OBS uses another language)`);
+  if (liveLayout === 'hd' && os.parkWindow) {
+    for (const w of wanted) await os.parkWindow(w.title, 1280, 720).catch(() => {});
+  }
 }
 
 const { app, hub } = await createApp({
@@ -114,7 +136,7 @@ const { app, hub } = await createApp({
   clientDist: config.clientDist,
   publicUrl: () => endpoints(config.port, tls, net).primary,
   whepUrl: config.whepUrl || undefined,
-  beforeWhep: ensureMultiviewProjector,
+  beforeWhep: ensureLiveProjectors,
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     transport: process.stdout.isTTY ? { target: 'pino-pretty', options: { ignore: 'pid,hostname', translateTime: 'HH:MM:ss' } } : undefined,
