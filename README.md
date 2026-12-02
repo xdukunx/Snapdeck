@@ -105,8 +105,8 @@ Optional OBS plugins, controlled from the **Graphics** tab (iPad) or the Graphic
 
 | Plugin | On the deck | How |
 |---|---|---|
-| [Downstream Keyer](https://obsproject.com/forum/resources/downstream-keyer.1254/) | One key per scene on each keyer (lower third, timer, logo…) with an **on-air LED**, Clear, Tie, and **+ Add scene** | Its OBS WebSocket vendor API; on-air state comes live from the plugin |
-| [Animated Lower Thirds](https://obsproject.com/forum/resources/animated-lower-thirds-with-dockable-control-panel.1057/) | Main switch, LT1–LT4 on/off, and load slots 1–10 into any lower third | Presses the plugin's own OBS hotkeys (its `lower-thirds_hotkeys.lua` must be loaded and its control panel docked) |
+| [Downstream Keyer](https://github.com/exeldro/obs-downstream-keyer) | One key per scene on each keyer (lower third, timer, logo…) with an **on-air LED**, Clear, Tie, and **+ Add scene** | Its OBS WebSocket vendor API; on-air state comes live from the plugin |
+| [Animated Lower Thirds](https://github.com/noeal-dac/Animated-Lower-Thrids) | Main switch, LT1–LT4 on/off, and load slots 1–10 into any lower third | Presses the plugin's own OBS hotkeys (its `lower-thirds_hotkeys.lua` must be loaded and its control panel docked) |
 
 Scenes on a keyer are treated as overlays, so they drop off the camera bus. Animated Lower
 Thirds cannot report what it is showing; put its browser source in a DSK scene and the DSK
