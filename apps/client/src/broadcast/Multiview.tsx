@@ -17,10 +17,16 @@ function cellInfo(c: Cell, sw: Switcher): { scene: string | null; tally: Tally; 
   return { scene, tally, label: scene ?? '' };
 }
 
+// Crisp solid rings like OBS's Multiview: a blurred inner glow smears colour
+// over live video and reads as a mess on the iPad.
 const TALLY_RING: Record<'program' | 'preview', string> = {
-  program: 'inset 0 0 0 3px var(--color-tally-program), inset 0 0 18px rgb(255 59 48 / .35)',
-  preview: 'inset 0 0 0 3px var(--color-tally-preview), inset 0 0 18px rgb(48 209 88 / .3)',
+  program: 'inset 0 0 0 3px var(--color-tally-program)',
+  preview: 'inset 0 0 0 3px var(--color-tally-preview)',
 };
+
+// iOS Safari may put <video> on its own compositing layer above later
+// siblings; give overlays an explicit layer so rings and labels stay on top.
+const OVER_VIDEO: CSSProperties = { zIndex: 2, transform: 'translateZ(0)' };
 
 /**
  * Tier 1: a Multiview built from OBS screenshots. Same geometry as the OBS
@@ -75,13 +81,15 @@ export function HdMultiview({ sw, video }: { sw: Switcher; video: React.ReactNod
   const cells = multiviewCells(scenes.length > 8 ? 'top-18' : 'top-8');
   return (
     <div className="absolute inset-0">
-      <div className="absolute inset-x-0 top-0 h-1/2 bg-black">{video}</div>
+      <div className="absolute inset-x-0 top-0 h-1/2 bg-black" style={{ zIndex: 1 }}>
+        {video}
+      </div>
       {cells.map((c) => {
         if (c.kind !== 'scene') {
           const scene = c.kind === 'program' ? sw.obs.programScene : sw.obs.previewScene;
           const tally = c.kind === 'program' ? 'program' : sw.obs.studioMode ? 'preview' : null;
           return (
-            <div key={c.kind} className="pointer-events-none absolute" style={{ ...pos(c), boxShadow: tally ? TALLY_RING[tally] : undefined }}>
+            <div key={c.kind} className="pointer-events-none absolute" style={{ ...pos(c), ...OVER_VIDEO, boxShadow: tally ? TALLY_RING[tally] : undefined }}>
               <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-zinc-100">
                 {c.kind.toUpperCase()}
                 {scene ? ` · ${scene}` : ''}
@@ -138,7 +146,7 @@ export function MultiviewOverlay({ sw, layout }: { sw: Switcher; layout?: Multiv
             disabled={!tappable}
             aria-label={tappable ? `Cue ${scene}` : undefined}
             className="absolute outline-none active:bg-white/10"
-            style={{ ...pos(c), boxShadow: tally ? TALLY_RING[tally] : undefined }}
+            style={{ ...pos(c), ...OVER_VIDEO, boxShadow: tally ? TALLY_RING[tally] : undefined }}
             onPointerDown={(e) => e.button === 0 && tappable && sw.select(scene!)}
           />
         );

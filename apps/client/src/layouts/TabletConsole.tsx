@@ -75,6 +75,7 @@ export function TabletConsole({ page }: { page: DeckPage }) {
       <section className="flex min-h-0 min-w-0 flex-col gap-3.5">
         <Monitor
           obs={obs}
+          label={tier === "live" && features.whep ? (hd ? "Live HD" : "Live · Multiview") : tier === "snap" ? "Snap" : "Monitor"}
           status={sw.demo ? <span className="rounded bg-amber-500/90 px-1.5 py-0.5 text-black">Demo</span> : null}
           controls={<TierSwitch tier={tier} whep={features.whep} onChange={setTier} detail={whepState} />}
         >

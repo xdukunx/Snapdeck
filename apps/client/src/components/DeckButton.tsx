@@ -74,7 +74,7 @@ export function DeckButton({
         data-accent={accent ? 'true' : undefined}
         data-pressed={pressed}
         data-led={led ? 'on' : undefined}
-        data-tally={tally && tally !== 'none' ? tally : undefined}
+        data-tally={tally}
         aria-pressed={led}
         aria-label={badge ? `${label}, ${badge}` : label}
         onPointerDown={(e) => {

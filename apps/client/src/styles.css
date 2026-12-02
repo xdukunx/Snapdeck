@@ -240,7 +240,8 @@ textarea {
   opacity: 0.4;
 }
 
-/* Tally LED bar for broadcast keys. */
+/* Tally LED bar for broadcast keys. Tally switches instantly, like hardware:
+   fading colours made two keys look red at once (or orange) while switching. */
 .tally-bar {
   position: absolute;
   top: 7%;
@@ -249,7 +250,9 @@ textarea {
   height: 4px;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.08);
-  transition: background 120ms, box-shadow 120ms;
+}
+.keycap[data-tally] {
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .keycap[data-tally='program'] {
   --accent: var(--color-tally-program);

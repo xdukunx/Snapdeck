@@ -4,8 +4,28 @@ import type { Switcher } from './useSwitcher';
 
 const PLACEHOLDER = ['Scene 1', 'Scene 2', 'Scene 3', 'Scene 4'];
 
-/** Short keycap legend: the scene's number if it has one, else two letters. */
-const legend = (name: string) => name.match(/\d+/)?.[0] ?? name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
+/**
+ * Short keycap legend that tells scenes apart: initials of the words
+ * ("Hima Barat" -> HB, "Lorong Akademik Timur" -> LAT), with the number kept
+ * ("Cam 2" -> C2, "Scene 3" -> S3). Single words use two letters.
+ */
+export function legend(name: string, all: string[] = []): string {
+  const words = name.split(/[\s_\-·.]+/).filter(Boolean);
+  const num = name.match(/\d+/)?.[0] ?? '';
+  const letters = words.filter((w) => !/^\d+$/.test(w)).map((w) => w[0]!.toUpperCase());
+  let out = words.length <= 1 ? name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase() : letters.join('').slice(0, 3) + num;
+  // Two scenes with the same initials: use more of the last word for this one.
+  const clash = all.some((o) => o !== name && legendBase(o) === out);
+  if (clash && words.length > 1) out = letters.slice(0, -1).join('') + words.at(-1)!.slice(0, 2).replace(/^./, (c) => c.toUpperCase()) + num;
+  return out.slice(0, 4) || '?';
+}
+
+function legendBase(name: string): string {
+  const words = name.split(/[\s_\-·.]+/).filter(Boolean);
+  const num = name.match(/\d+/)?.[0] ?? '';
+  if (words.length <= 1) return name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
+  return words.filter((w) => !/^\d+$/.test(w)).map((w) => w[0]!.toUpperCase()).join('').slice(0, 3) + num;
+}
 
 interface Props {
   sw: Switcher;
@@ -66,7 +86,7 @@ export function SwitcherBus({ sw, columns, transitions = 'side', maxScenes = 16,
             key={`${kind}-${name}`}
             id={`${kind === 'program' ? 'pgm' : 'scene'}-${name}`}
             label={name}
-            icon={<span className="font-mono text-[22px] font-bold leading-none text-zinc-100">{legend(name)}</span>}
+            icon={<span className="font-mono text-[20px] font-bold leading-none text-zinc-100">{legend(name, scenes)}</span>}
             tally={tally}
             disabled={!sw.live || placeholders}
             onPress={() => (kind === 'program' ? sw.take(name) : sw.select(name))}
