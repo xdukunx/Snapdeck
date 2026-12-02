@@ -24,7 +24,7 @@ export function TransitionPanel({ sw, compact = false }: { sw: Switcher; compact
         </span>
       </div>
 
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(styles.length, 1)}, minmax(0, 1fr))` }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(styles.length, 1), compact ? 4 : 3)}, minmax(0, 1fr))` }}>
         {styles.length === 0 && <div className="col-span-full text-center text-[12px] text-zinc-500">No transitions from OBS yet</div>}
         {styles.map((t) => (
           <DeckButton
@@ -36,7 +36,7 @@ export function TransitionPanel({ sw, compact = false }: { sw: Switcher; compact
             led={obs.transition === t.name}
             disabled={!live}
             shape="wide"
-            className="h-[60px]"
+            className="stack h-[60px]"
             onPress={() => sw.pickTransition(t.name)}
           />
         ))}
@@ -48,24 +48,24 @@ export function TransitionPanel({ sw, compact = false }: { sw: Switcher; compact
             key={ms}
             id={`rate-${ms}`}
             label="Rate"
-            icon={<span className="font-mono text-[14px] font-bold">{formatRate(ms)}</span>}
+            icon={<span className="whitespace-nowrap font-mono text-[14px] font-bold">{formatRate(ms)}</span>}
             accent="#ffb020"
             led={sw.adjustable && rateKnown === ms}
             disabled={!live || !sw.adjustable}
             shape="wide"
-            className="h-[52px]"
+            className="stack h-[52px]"
             onPress={() => sw.setRate(ms)}
           />
         ))}
         <DeckButton
           id="ftb"
-          label={sw.ftbActive ? 'Black' : 'FTB'}
+          label={sw.ftbActive ? 'On black' : 'To black'}
           icon={<span className="font-mono text-[14px] font-bold">FTB</span>}
           accent="#ff3b30"
           led={sw.ftbActive}
           disabled={!live}
           shape="wide"
-          className={`h-[52px] ${sw.ftbActive ? 'ftb-blink' : ''}`}
+          className={`stack h-[52px] ${sw.ftbActive ? 'ftb-blink' : ''}`}
           onPress={sw.ftb}
         />
       </div>

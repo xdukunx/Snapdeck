@@ -6,6 +6,8 @@ import type { Store } from './state/store';
 const WRITE_SETTLE_MS = 450;
 /** Check whether OBS is running every Nth tick (~2 s at 400 ms). */
 const PROCESS_EVERY = 5;
+/** Poll interval while no deck is connected. */
+const IDLE_INTERVAL_MS = 2000;
 const OBS_PROCESSES = ['obs64', 'obs32', 'obs'];
 
 const sameWindow = (a: ActiveWindow | null, b: ActiveWindow | null) =>
@@ -32,15 +34,29 @@ export class SystemMonitor {
     private readonly onObsStarted: () => void = () => {},
   ) {}
 
+  #running = false;
+
+  /**
+   * Polls every `intervalMs` while a deck is connected, and every
+   * IDLE_INTERVAL_MS when none is, so an idle PC barely notices Snapdeck.
+   * OBS detection keeps working either way (Auto Broadcast Mode needs it).
+   */
   start(): void {
-    if (this.#timer) return;
-    void this.tick();
-    this.#timer = setInterval(() => void this.tick(), this.intervalMs);
-    this.#timer.unref();
+    if (this.#running) return;
+    this.#running = true;
+    const loop = async () => {
+      await this.tick();
+      if (!this.#running) return;
+      const delay = this.store.state.devices.length > 0 ? this.intervalMs : IDLE_INTERVAL_MS;
+      this.#timer = setTimeout(loop, delay);
+      this.#timer.unref();
+    };
+    void loop();
   }
 
   stop(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#running = false;
+    if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
   }
 

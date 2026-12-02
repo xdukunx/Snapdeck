@@ -138,6 +138,15 @@ textarea {
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+/* Narrow wide-keys (transition/rate/FTB): legend over label instead of side by side. */
+.keywell.is-wide.stack > .keycap {
+  flex-direction: column;
+  gap: 2px;
+}
+.keywell.is-wide.stack .key-label {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
 .keycap[data-accent='true'] {
   --glow: 13%;
 }
