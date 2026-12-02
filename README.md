@@ -49,7 +49,8 @@
 | | iPhone | iPad |
 |---|---|---|
 | **System deck** | Volume touch strip, virtual desktops, window snapping, FancyZones layouts, app launcher, hotkeys, media keys, lock PC | Same, in the Keys tab |
-| **Broadcast** | Scene keys with tally, CUT / AUTO, T-bar, transition and rate keys, FTB, stream / record / replay, OBS mixer | Full console: monitor, scene bus (1 or 2 rows), sidebar with Transition / Keys / Mixer, vertical T-bar |
+| **Broadcast** | Scene keys with tally, CUT / AUTO, T-bar, transition and rate keys, FTB, stream / record / replay, OBS mixer | Full console: monitor, scene bus (1 or 2 rows), sidebar with Transition / Graphics / Keys / Mixer, vertical T-bar |
+| **Graphics** | Downstream Keyer overlays with on-air LEDs, Animated Lower Thirds switches and slots | Same, in the Graphics tab |
 | **Live preview** | — | Snap (screenshots, no setup) or Live HD (30 fps WebRTC video) |
 | **Auto mode** | Flips to Broadcast when OBS opens | Pinned to Broadcast by default |
 
@@ -98,6 +99,24 @@ Turn on **Studio Mode** in OBS for the full workflow. New to switchers? Read the
 | **Stream · Record · Replay · Studio** | Toggle the output; LEDs follow OBS. **Save Clip** saves the replay buffer. |
 | **Mixer** | Mute and fader per audio source, on OBS's fader curve. |
 
+### Graphics: Downstream Keyer + Animated Lower Thirds
+
+Optional OBS plugins, controlled from the **Graphics** tab (iPad) or the Graphics section (iPhone).
+
+| Plugin | On the deck | How |
+|---|---|---|
+| [Downstream Keyer](https://obsproject.com/forum/resources/downstream-keyer.1254/) | One key per scene on each keyer (lower third, timer, logo…) with an **on-air LED**, Clear, Tie, and **+ Add scene** | Its OBS WebSocket vendor API; on-air state comes live from the plugin |
+| [Animated Lower Thirds](https://obsproject.com/forum/resources/animated-lower-thirds-with-dockable-control-panel.1057/) | Main switch, LT1–LT4 on/off, and load slots 1–10 into any lower third | Presses the plugin's own OBS hotkeys (its `lower-thirds_hotkeys.lua` must be loaded and its control panel docked) |
+
+Scenes on a keyer are treated as overlays, so they drop off the camera bus. Animated Lower
+Thirds cannot report what it is showing; put its browser source in a DSK scene and the DSK
+key shows the true on-air state. A deck key can toggle a keyer directly:
+
+```json
+{ "id": "lower-third", "label": "Lower 3rd", "icon": "layers",
+  "action": { "type": "obs.dsk.toggle", "dsk": "DSK 1", "scene": "Lowerthird" } }
+```
+
 **Auto Broadcast Mode** (`AUTO_BROADCAST`): `running` switches decks that follow the PC to Broadcast while OBS is open; `focused` only while OBS is focused or live (20 s grace); `off` never. The **Auto Lock** key freezes the current mode.
 
 ## Live preview
@@ -139,7 +158,7 @@ Each key has a `label` and an `action`, plus optional styling:
 |---|---|
 | `icon` | Lucide name (`globe`, `panel-left`, …) or a broadcast glyph (`sd:cut`, `sd:auto`, `sd:broadcast`, `sd:record`, `sd:replay`, `sd:studio`). The bundled set is in [icons.tsx](apps/client/src/components/icons.tsx). Any other text shows as-is. |
 | `accent` | Backlight / LED colour |
-| `led` | Light the key while true: `muted`, `autoSwitchLock`, `broadcast`, `obsConnected`, `streaming`, `recording`, `replayBuffer`, `studioMode` |
+| `led` | Light the key while true: `muted`, `autoSwitchLock`, `broadcast`, `obsConnected`, `streaming`, `recording`, `replayBuffer`, `studioMode`. Keys with an `obs.dsk.toggle` action light up by themselves while their scene is on air. |
 | `readout` | Live badge: `volume` or `mode` |
 | `widget` | `touch-strip` (`strip.step` sets ± step), `mode-toggle`, `auto-lock` |
 | `span` | `{ "cols": n }` for wider items |

@@ -35,7 +35,13 @@ function readoutText(def: DeckButtonDef, s: AppState | null): string | undefined
 }
 
 function ledOn(def: DeckButtonDef, s: AppState | null): boolean {
-  if (!s || !def.led) return false;
+  if (!s) return false;
+  // DSK keys light up on their own while their scene is keyed over Program.
+  const a = def.action;
+  if (a?.type === 'obs.dsk.toggle' || (a?.type === 'obs.dsk.select' && a.scene)) {
+    return s.obs.dsk.some((k) => k.name === a.dsk && k.scene === a.scene);
+  }
+  if (!def.led) return false;
   if (def.led === 'muted') return s.system.muted;
   if (def.led === 'autoSwitchLock') return s.autoSwitchLock;
   switch (def.led) {

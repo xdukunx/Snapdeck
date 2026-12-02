@@ -36,6 +36,17 @@ export interface ObsTransition {
   fixed: boolean;
 }
 
+/** One Downstream Keyer (obs-downstream-keyer plugin). */
+export interface ObsDsk {
+  name: string;
+  /** Scene currently keyed over Program ('' = nothing). */
+  scene: string;
+  /** Scenes configured on this keyer, in order. */
+  scenes: string[];
+  /** Tie: the keyer follows the next Program transition. */
+  tie: boolean;
+}
+
 export interface ObsState {
   /** obs64.exe is running (seen by the OS adapter, even without WebSocket). */
   running: boolean;
@@ -61,6 +72,10 @@ export interface ObsState {
   transitionActive: boolean;
   /** Empty scene used for fade to black. Program on this scene = FTB active. */
   ftbScene: string;
+  /** Downstream keyers; empty when the plugin is not installed. */
+  dsk: ObsDsk[];
+  /** Animated Lower Thirds hotkey script is loaded in OBS. */
+  lowerThirds: boolean;
 }
 
 export interface ConnectedDevice {
@@ -122,4 +137,6 @@ export const emptyObsState = (): ObsState => ({
   transitionDuration: null,
   transitionActive: false,
   ftbScene: 'FTB',
+  dsk: [],
+  lowerThirds: false,
 });

@@ -41,6 +41,21 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('obs.tbar'), position: z.number().min(0).max(1), release: z.boolean().default(true) }),
   /** Fade Program to black, or back from black. */
   z.object({ type: z.literal('obs.ftb.toggle') }),
+  // ---- graphics: Downstream Keyer plugin ----
+  /** Key a scene over Program on a DSK ('' = clear). Adds it to the keyer if needed. */
+  z.object({ type: z.literal('obs.dsk.select'), dsk: name, scene: z.string().max(256) }),
+  /** Show the scene on the DSK, or clear it if it is already showing. */
+  z.object({ type: z.literal('obs.dsk.toggle'), dsk: name, scene: name }),
+  /** Add a scene to a keyer's list without showing it. */
+  z.object({ type: z.literal('obs.dsk.add'), dsk: name, scene: name }),
+  z.object({ type: z.literal('obs.dsk.tie'), dsk: name, tie: z.boolean() }),
+
+  // ---- graphics: Animated Lower Thirds (through its OBS hotkeys) ----
+  /** Flip a lower-third switch: 0 = master, 1-4 = lower third. */
+  z.object({ type: z.literal('obs.alt.switch'), lt: z.number().int().min(0).max(4) }),
+  /** Load a saved slot (1-10) into lower third 1-4. */
+  z.object({ type: z.literal('obs.alt.slot'), lt: z.number().int().min(1).max(4), slot: z.number().int().min(1).max(10) }),
+
   z.object({ type: z.literal('obs.studioMode.toggle') }),
   z.object({ type: z.literal('obs.stream.toggle') }),
   z.object({ type: z.literal('obs.record.toggle') }),

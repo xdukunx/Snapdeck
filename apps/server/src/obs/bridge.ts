@@ -30,6 +30,8 @@ export interface ObsBridgeOptions {
 }
 
 const MAX_INPUTS = 24;
+/** obs-websocket vendor name of the obs-downstream-keyer plugin. */
+const DSK_VENDOR = 'downstream-keyer';
 /** Letting go of the T-bar past this point takes the transition to air. */
 export const TBAR_TAKE = 0.9;
 /** Close code obs-websocket uses for a failed password. */
@@ -187,6 +189,76 @@ export class ObsBridge {
     // Switching Program in Studio Mode swaps the old Program into Preview; put Preview back.
     if (restorePreview && this.store.state.obs.studioMode) {
       await this.#client.call('SetCurrentPreviewScene', { sceneName: restorePreview }).catch(() => {});
+    }
+  }
+
+  // ---------- graphics: Downstream Keyer ----------
+
+  #dskCall(requestType: string, requestData: Record<string, unknown>): Promise<any> {
+    return this.#client
+      .call('CallVendorRequest', { vendorName: DSK_VENDOR, requestType, requestData })
+      .then((r) => {
+        const data = r?.responseData ?? {};
+        if (data.success === false) throw new Error(data.error ?? `${requestType} failed`);
+        return data;
+      });
+  }
+
+  #requireDsk(dsk: string) {
+    this.#requireConnected();
+    const keyer = this.store.state.obs.dsk.find((k) => k.name === dsk);
+    if (!keyer) {
+      throw new Error(this.store.state.obs.dsk.length ? `No downstream keyer named "${dsk}"` : 'Downstream Keyer plugin not found in OBS');
+    }
+    return keyer;
+  }
+
+  /** Key a scene over Program ('' clears). Adds it to the keyer's list first if needed. */
+  async dskSelect(dsk: string, scene: string): Promise<void> {
+    const keyer = this.#requireDsk(dsk);
+    if (scene && !keyer.scenes.includes(scene)) {
+      await this.#dskCall('dsk_add_scene', { dsk_name: dsk, scene });
+      await this.#refreshDsk();
+    }
+    await this.#dskCall('dsk_select_scene', { dsk_name: dsk, scene });
+  }
+
+  async dskToggle(dsk: string, scene: string): Promise<void> {
+    const keyer = this.#requireDsk(dsk);
+    await this.dskSelect(dsk, keyer.scene === scene ? '' : scene);
+  }
+
+  async dskAdd(dsk: string, scene: string): Promise<void> {
+    this.#requireDsk(dsk);
+    await this.#dskCall('dsk_add_scene', { dsk_name: dsk, scene });
+    await this.#refreshDsk();
+  }
+
+  async dskTie(dsk: string, tie: boolean): Promise<void> {
+    this.#requireDsk(dsk);
+    await this.#dskCall('dsk_set_tie', { dsk_name: dsk, tie });
+    // The plugin sends no event for tie changes.
+    this.store.update((s) => ({ obs: { ...s.obs, dsk: s.obs.dsk.map((k) => (k.name === dsk ? { ...k, tie } : k)) } }));
+  }
+
+  // ---------- graphics: Animated Lower Thirds ----------
+
+  /** Flip a switch in the Animated Lower Thirds panel: 0 = master, 1-4 = lower third. */
+  async altSwitch(lt: number): Promise<void> {
+    this.#requireAlt();
+    await this.#client.call('TriggerHotkeyByName', { hotkeyName: lt === 0 ? 'A_SWITCH_0_main' : `A_SWITCH_${lt}` });
+  }
+
+  /** Load saved slot 1-10 into lower third 1-4. */
+  async altSlot(lt: number, slot: number): Promise<void> {
+    this.#requireAlt();
+    await this.#client.call('TriggerHotkeyByName', { hotkeyName: `LT${lt}_SLT${String(slot).padStart(2, '0')}` });
+  }
+
+  #requireAlt(): void {
+    this.#requireConnected();
+    if (!this.store.state.obs.lowerThirds) {
+      throw new Error('Animated Lower Thirds is not set up in OBS (load lower-thirds_hotkeys.lua in Tools → Scripts)');
     }
   }
 
@@ -360,7 +432,30 @@ export class ObsBridge {
       recording: !!record.outputActive,
       replayBuffer: !!replay.outputActive,
     });
-    await Promise.all([this.#refreshInputs(), this.#refreshTransitions()]);
+    await Promise.all([this.#refreshInputs(), this.#refreshTransitions(), this.#refreshDsk(), this.#refreshAlt()]);
+  }
+
+  /** Keyers from the Downstream Keyer plugin; empty when it is not installed. */
+  async #refreshDsk(): Promise<void> {
+    try {
+      const data = await this.#dskCall('get_downstream_keyers', {});
+      const keyers = (data.downstream_keyers ?? []) as Array<{ name: string; scene?: string; scenes?: Array<{ name: string }>; tie?: boolean }>;
+      this.#patch({
+        dsk: keyers.map((k) => ({ name: k.name, scene: k.scene ?? '', scenes: (k.scenes ?? []).map((s) => s.name), tie: !!k.tie })),
+      });
+    } catch {
+      this.#patch({ dsk: [] });
+    }
+  }
+
+  /** Animated Lower Thirds is usable when its Lua script registered its hotkeys. */
+  async #refreshAlt(): Promise<void> {
+    try {
+      const { hotkeys } = await this.#client.call('GetHotkeyList');
+      this.#patch({ lowerThirds: (hotkeys as string[]).includes('A_SWITCH_1') });
+    } catch {
+      this.#patch({ lowerThirds: false });
+    }
   }
 
   async #refreshScenes(): Promise<void> {
@@ -463,6 +558,20 @@ export class ObsBridge {
     c.on('SceneTransitionStarted', () => this.#patch({ transitionActive: true }));
     c.on('SceneTransitionEnded', () => this.#patch({ transitionActive: false }));
     c.on('ExitStarted', () => this.#patch({ running: false }));
+    c.on('VendorEvent', (e) => {
+      if (e.vendorName !== DSK_VENDOR) return;
+      if (e.eventType === 'dsk_scene_changed' && e.eventData?.dsk_name) {
+        const { dsk_name, new_scene } = e.eventData as { dsk_name: string; new_scene?: string };
+        this.store.update((s) => ({
+          obs: { ...s.obs, dsk: s.obs.dsk.map((k) => (k.name === dsk_name ? { ...k, scene: new_scene ?? '' } : k)) },
+        }));
+      } else {
+        void this.#refreshDsk();
+      }
+    });
+    // A scene renamed or removed may be on a keyer.
+    c.on('SceneNameChanged', soft(() => this.#refreshDsk()));
+    c.on('SceneRemoved', soft(() => this.#refreshDsk()));
   }
 }
 

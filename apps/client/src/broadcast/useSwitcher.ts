@@ -28,6 +28,8 @@ const DEMO_OBS: ObsState = {
   ],
   transition: 'Fade',
   transitionDuration: 300,
+  dsk: [{ name: 'DSK 1', scene: '', scenes: ['Lower Third', 'Timer', 'Logo'], tie: false }],
+  lowerThirds: true,
 };
 
 const useDemo = create<{ obs: ObsState; set: (p: Partial<ObsState>) => void; ftbReturn: string | null; setReturn: (s: string | null) => void }>()(
@@ -64,6 +66,14 @@ export interface Switcher {
   setRate: (ms: number) => void;
   tbar: (position: number, release: boolean) => void;
   ftb: () => void;
+  /** Downstream keyer: show the scene, or clear it if showing. */
+  dskToggle: (dsk: string, scene: string) => void;
+  dskClear: (dsk: string) => void;
+  dskAdd: (dsk: string, scene: string) => void;
+  dskTie: (dsk: string, tie: boolean) => void;
+  /** Animated Lower Thirds: 0 = master switch, 1-4 = lower third. */
+  altSwitch: (lt: number) => void;
+  altSlot: (lt: number, slot: number) => void;
 }
 
 export function useSwitcher(): Switcher {
@@ -83,7 +93,8 @@ export function useSwitcher(): Switcher {
     obs,
     demo,
     live: obs.connected,
-    busScenes: obs.scenes.map((s) => s.name).filter((n) => n !== obs.ftbScene),
+    // Overlay scenes (fade-to-black, anything on a downstream keyer) are not shots.
+    busScenes: obs.scenes.map((s) => s.name).filter((n) => n !== obs.ftbScene && !obs.dsk.some((k) => k.scenes.includes(n))),
     canTransition: obs.connected && obs.studioMode && !!obs.previewScene,
     current,
     styles: obs.transitions.filter((t) => t.kind !== 'cut_transition'),
@@ -105,6 +116,24 @@ export function useSwitcher(): Switcher {
       }
       press({ type: 'obs.tbar', position, release });
     },
+    dskToggle: (dsk, scene) =>
+      demo
+        ? setDemo({ dsk: obs.dsk.map((k) => (k.name === dsk ? { ...k, scene: k.scene === scene ? '' : scene } : k)) })
+        : press({ type: 'obs.dsk.toggle', dsk, scene }, `dsk-${dsk}-${scene}`),
+    dskClear: (dsk) =>
+      demo
+        ? setDemo({ dsk: obs.dsk.map((k) => (k.name === dsk ? { ...k, scene: '' } : k)) })
+        : press({ type: 'obs.dsk.select', dsk, scene: '' }, `dsk-${dsk}-clear`),
+    dskAdd: (dsk, scene) =>
+      demo
+        ? setDemo({ dsk: obs.dsk.map((k) => (k.name === dsk ? { ...k, scenes: [...k.scenes, scene] } : k)) })
+        : press({ type: 'obs.dsk.add', dsk, scene }),
+    dskTie: (dsk, tie) =>
+      demo
+        ? setDemo({ dsk: obs.dsk.map((k) => (k.name === dsk ? { ...k, tie } : k)) })
+        : press({ type: 'obs.dsk.tie', dsk, tie }, `dsk-${dsk}-tie`),
+    altSwitch: (lt) => (demo ? undefined : press({ type: 'obs.alt.switch', lt }, `alt-${lt}`)),
+    altSlot: (lt, slot) => (demo ? undefined : press({ type: 'obs.alt.slot', lt, slot }, `alt-${lt}-${slot}`)),
     ftb: () => {
       if (!demo) return press({ type: 'obs.ftb.toggle' }, 'ftb');
       if (obs.programScene === obs.ftbScene) {

@@ -7,6 +7,7 @@ import { WhepPlayer } from '../broadcast/WhepPlayer';
 import { useDeck } from '../store/deck';
 import { SwitcherBus } from '../broadcast/SwitcherBus';
 import { TBar } from '../broadcast/TBar';
+import { GraphicsPanel } from '../broadcast/GraphicsPanel';
 import { TransitionPanel } from '../broadcast/TransitionPanel';
 import { useSwitcher } from '../broadcast/useSwitcher';
 import { DeckGrid } from '../components/DeckGrid';
@@ -33,7 +34,7 @@ function useWide() {
 export function TabletConsole({ page }: { page: DeckPage }) {
   const wide = useWide();
   const sw = useSwitcher();
-  const [tab, setTab] = useState<'transition' | 'keys' | 'mixer'>('transition');
+  const [tab, setTab] = useState<'transition' | 'graphics' | 'keys' | 'mixer'>('transition');
   const [busRows, setBusRowsState] = useState<'single' | 'double'>(() => {
     try {
       return localStorage.getItem('snapdeck.busRows') === 'double' ? 'double' : 'single';
@@ -114,21 +115,22 @@ export function TabletConsole({ page }: { page: DeckPage }) {
         />
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
           <div className="glass flex shrink-0 rounded-full p-1" role="tablist">
-            {(['transition', 'keys', 'mixer'] as const).map((t) => (
+            {(['transition', 'graphics', 'keys', 'mixer'] as const).map((t) => (
               <button
                 key={t}
                 role="tab"
                 aria-selected={tab === t}
                 type="button"
-                className={`h-8 flex-1 rounded-full text-[12px] font-semibold tracking-wide ${tab === t ? 'bg-white/12 text-zinc-100' : 'text-zinc-500'}`}
+                className={`h-8 min-w-0 flex-1 truncate whitespace-nowrap rounded-full px-1 text-[11px] font-semibold ${tab === t ? 'bg-white/12 text-zinc-100' : 'text-zinc-500'}`}
                 onPointerDown={() => setTab(t)}
               >
-                {t === 'transition' ? 'Transition' : t === 'keys' ? 'Keys' : `Mixer${obs.inputs.length ? ` · ${obs.inputs.length}` : ''}`}
+                {t === 'transition' ? 'Transition' : t === 'graphics' ? 'Graphics' : t === 'keys' ? 'Keys' : `Mixer${obs.inputs.length ? ` ${obs.inputs.length}` : ''}`}
               </button>
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {tab === 'transition' && <TransitionPanel sw={sw} />}
+            {tab === 'graphics' && <GraphicsPanel sw={sw} />}
             {tab === 'keys' && (
               <div className="flex h-full flex-col gap-3">
                 <div className="min-h-0 flex-1">

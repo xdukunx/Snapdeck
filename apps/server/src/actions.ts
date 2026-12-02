@@ -80,6 +80,18 @@ export async function runAction(action: Action, ctx: ActionContext): Promise<voi
       return requireObs(ctx).tbar(action.position, action.release);
     case 'obs.ftb.toggle':
       return requireObs(ctx).toggleFtb();
+    case 'obs.dsk.select':
+      return requireObs(ctx).dskSelect(action.dsk, action.scene);
+    case 'obs.dsk.toggle':
+      return requireObs(ctx).dskToggle(action.dsk, action.scene);
+    case 'obs.dsk.add':
+      return requireObs(ctx).dskAdd(action.dsk, action.scene);
+    case 'obs.dsk.tie':
+      return requireObs(ctx).dskTie(action.dsk, action.tie);
+    case 'obs.alt.switch':
+      return requireObs(ctx).altSwitch(action.lt);
+    case 'obs.alt.slot':
+      return requireObs(ctx).altSlot(action.lt, action.slot);
     case 'obs.studioMode.toggle':
       return requireObs(ctx).toggleStudioMode();
     case 'obs.stream.toggle':

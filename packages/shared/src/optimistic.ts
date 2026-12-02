@@ -40,6 +40,25 @@ export function applyOptimistic(state: AppState, action: Action): AppState {
     case 'obs.transition.duration':
       if (!state.obs.connected) return state;
       return { ...state, obs: { ...state.obs, transitionDuration: action.ms } };
+    case 'obs.dsk.select':
+    case 'obs.dsk.toggle': {
+      if (!state.obs.connected) return state;
+      const target = action.type === 'obs.dsk.select' ? action.scene : undefined;
+      return {
+        ...state,
+        obs: {
+          ...state.obs,
+          dsk: state.obs.dsk.map((k) =>
+            k.name !== action.dsk ? k : { ...k, scene: target ?? (k.scene === action.scene ? '' : action.scene) },
+          ),
+        },
+      };
+    }
+    case 'obs.dsk.tie':
+      return {
+        ...state,
+        obs: { ...state.obs, dsk: state.obs.dsk.map((k) => (k.name === action.dsk ? { ...k, tie: action.tie } : k)) },
+      };
     case 'obs.input.mute.toggle':
       return {
         ...state,

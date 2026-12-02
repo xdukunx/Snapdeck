@@ -24,6 +24,8 @@ class FakeObs extends EventEmitter implements ObsClient {
   duration = 300;
   // UI order, top first (obs-websocket reports it reversed with sceneIndex).
   sceneNames = ['Cam 1', 'Cam 2', 'BRB'];
+  keyer = { name: 'DSK 1', scene: '', scenes: [] as string[], tie: false };
+  altLoaded = true;
 
   async connect() {
     if (this.connectError) throw this.connectError;
@@ -68,6 +70,31 @@ class FakeObs extends EventEmitter implements ObsClient {
       case 'GetInputVolume':
         if (data?.inputName === 'Webcam') throw new Error('no audio');
         return { inputVolumeDb: -6 };
+      case 'CallVendorRequest': {
+        if (data?.vendorName !== 'downstream-keyer') throw Object.assign(new Error('No vendor'), { code: 600 });
+        const rd = (data.requestData ?? {}) as Record<string, any>;
+        const k = this.keyer;
+        switch (data.requestType) {
+          case 'get_downstream_keyers':
+            return { responseData: { downstream_keyers: [{ name: k.name, scene: k.scene, scenes: k.scenes.map((name) => ({ name })), tie: k.tie }] } };
+          case 'dsk_add_scene':
+            if (!k.scenes.includes(rd.scene)) k.scenes.push(rd.scene);
+            return { responseData: { success: true } };
+          case 'dsk_select_scene': {
+            const old = k.scene;
+            k.scene = rd.scene;
+            this.emit('VendorEvent', { vendorName: 'downstream-keyer', eventType: 'dsk_scene_changed', eventData: { dsk_name: k.name, new_scene: rd.scene, old_scene: old } });
+            return { responseData: { success: true } };
+          }
+          case 'dsk_set_tie':
+            k.tie = !!rd.tie;
+            return { responseData: { success: true } };
+          default:
+            return { responseData: { success: false, error: 'unknown' } };
+        }
+      }
+      case 'GetHotkeyList':
+        return { hotkeys: ['OBSBasic.StartStreaming', ...(this.altLoaded ? ['A_SWITCH_0_main', 'A_SWITCH_1', 'LT1_SLT01'] : [])] };
       case 'GetSceneTransitionList':
         return {
           currentSceneTransitionName: this.transition,
@@ -129,6 +156,67 @@ async function connected() {
   await vi.waitFor(() => expect(store.state.obs.transitions.length).toBe(3));
   return { store, fake, bridge, notices };
 }
+
+describe('ObsBridge graphics (Downstream Keyer + Animated Lower Thirds)', () => {
+  it('reads the keyers and whether the lower-thirds script is loaded', async () => {
+    const { store, bridge } = await connected();
+    await vi.waitFor(() => expect(store.state.obs.dsk).toHaveLength(1));
+    expect(store.state.obs.dsk[0]).toEqual({ name: 'DSK 1', scene: '', scenes: [], tie: false });
+    expect(store.state.obs.lowerThirds).toBe(true);
+    await bridge.stop();
+  });
+
+  it('toggle adds the scene to the keyer, keys it, and clears it on the second press', async () => {
+    const { store, fake, bridge } = await connected();
+    await vi.waitFor(() => expect(store.state.obs.dsk).toHaveLength(1));
+    await bridge.dskToggle('DSK 1', 'BRB');
+    expect(fake.keyer.scenes).toEqual(['BRB']);
+    expect(store.state.obs.dsk[0]!.scene).toBe('BRB'); // from the dsk_scene_changed event
+    expect(store.state.obs.dsk[0]!.scenes).toEqual(['BRB']);
+    await bridge.dskToggle('DSK 1', 'BRB');
+    expect(store.state.obs.dsk[0]!.scene).toBe('');
+    await bridge.dskTie('DSK 1', true);
+    expect(store.state.obs.dsk[0]!.tie).toBe(true);
+    await expect(bridge.dskToggle('DSK 9', 'BRB')).rejects.toThrow(/No downstream keyer named/);
+    await bridge.stop();
+  });
+
+  it('drives Animated Lower Thirds through its OBS hotkeys', async () => {
+    const { fake, bridge } = await connected();
+    await bridge.altSwitch(0);
+    await bridge.altSwitch(3);
+    await bridge.altSlot(2, 7);
+    await bridge.altSlot(4, 10);
+    expect(fake.calls.filter(([r]) => r === 'TriggerHotkeyByName').map(([, d]) => d?.hotkeyName)).toEqual([
+      'A_SWITCH_0_main',
+      'A_SWITCH_3',
+      'LT2_SLT07',
+      'LT4_SLT10',
+    ]);
+    await bridge.stop();
+  });
+
+  it('explains what is missing when the plugins are not set up', async () => {
+    const store = newStore();
+    class NoPlugins extends FakeObs {
+      override async call(req: string, data?: Record<string, unknown>): Promise<any> {
+        if (req === 'CallVendorRequest') throw Object.assign(new Error('No vendor was found'), { code: 600 });
+        return super.call(req, data);
+      }
+    }
+    const fake = new NoPlugins();
+    fake.altLoaded = false;
+    const bridge = new ObsBridge(store, { url: 'ws://x', backoff: [5], settleMs: 0 }, fake);
+    bridge.start();
+    await vi.waitFor(() => expect(store.state.obs.connected).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.state.obs.dsk).toEqual([]);
+    expect(store.state.obs.lowerThirds).toBe(false);
+    await expect(bridge.dskToggle('DSK 1', 'BRB')).rejects.toThrow(/plugin not found/);
+    await expect(bridge.altSwitch(1)).rejects.toThrow(/lower-thirds_hotkeys\.lua/);
+    await bridge.stop();
+  });
+});
 
 describe('ObsBridge transitions (hardware-style controls)', () => {
   it('mirrors the transition list, current transition and duration', async () => {

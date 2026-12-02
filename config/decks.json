@@ -245,6 +245,17 @@
           }
         },
         {
+          "id": "dsk-lower-third",
+          "label": "Lower 3rd",
+          "icon": "layers",
+          "accent": "#ff3b30",
+          "action": {
+            "type": "obs.dsk.toggle",
+            "dsk": "DSK 1",
+            "scene": "Lowerthird"
+          }
+        },
+        {
           "id": "pc-mute",
           "label": "PC Audio",
           "icon": "volume-2",

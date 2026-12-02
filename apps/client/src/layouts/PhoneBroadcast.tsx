@@ -1,6 +1,7 @@
 import type { DeckPage } from '@snapdeck/shared/client';
 import { SwitcherBus } from '../broadcast/SwitcherBus';
 import { TBar } from '../broadcast/TBar';
+import { GraphicsPanel } from '../broadcast/GraphicsPanel';
 import { TransitionPanel } from '../broadcast/TransitionPanel';
 import { useSwitcher } from '../broadcast/useSwitcher';
 import { DeckGrid } from '../components/DeckGrid';
@@ -21,6 +22,7 @@ export function PhoneBroadcast({ page }: { page: DeckPage }) {
         <SwitcherBus sw={sw} columns={4} transitions="below" maxScenes={12} />
         <TBar orientation="horizontal" disabled={!sw.canTransition || !sw.adjustable} onMove={sw.tbar} className="h-[60px]" />
         <TransitionPanel sw={sw} compact />
+        {(obs.dsk.length > 0 || obs.lowerThirds || sw.demo) && <GraphicsPanel sw={sw} compact />}
         <DeckGrid page={page} columns={page.columns.phone} center={false} />
         {obs.connected && !sw.demo && (
           <section>
