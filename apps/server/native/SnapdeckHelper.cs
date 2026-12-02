@@ -16,6 +16,7 @@
 //   focus     <name,..>  -> "1" focused, "0" not running
 //   win       <min|max|restore> -> ok          acts on the foreground window
 //   running   <name,..>  -> "1" if any of the processes is running
+//   haswin    <title>    -> "1" if a visible window has exactly this title
 
 using System;
 using System.Diagnostics;
@@ -143,6 +144,9 @@ namespace Snapdeck
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] public static extern bool LockWorkStation();
+        public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
 
         public const int SW_MAXIMIZE = 3;
         public const int SW_MINIMIZE = 6;
@@ -236,6 +240,21 @@ namespace Snapdeck
             return "0";
         }
 
+        /// <summary>"1" if a visible top-level window has exactly this title.</summary>
+        public static string HasWindow(string title)
+        {
+            bool found = false;
+            Native.EnumWindows(delegate (IntPtr h, IntPtr l)
+            {
+                if (!Native.IsWindowVisible(h)) return true;
+                StringBuilder sb = new StringBuilder(512);
+                Native.GetWindowText(h, sb, sb.Capacity);
+                if (sb.ToString() == title) { found = true; return false; }
+                return true;
+            }, IntPtr.Zero);
+            return found ? "1" : "0";
+        }
+
         public static string Running(string names)
         {
             foreach (string raw in names.Split(','))
@@ -272,6 +291,7 @@ namespace Snapdeck
                 case "focus": return Windows.Focus(a[0]);
                 case "win": Windows.Window(a[0]); return "";
                 case "running": return Windows.Running(a[0]);
+                case "haswin": return Windows.HasWindow(a[0]);
                 default: throw new Exception("unknown command " + cmd);
             }
         }

@@ -30,6 +30,11 @@ export interface ServerConfig {
   autoBroadcast: 'running' | 'focused' | 'off';
   /** Tier 2 preview: go2rtc / MediaMTX WHEP endpoint; empty = off. */
   whepUrl: string;
+  /** Empty OBS scene used for fade to black, and the fade length. */
+  ftbScene: string;
+  ftbMs: number;
+  /** Title of OBS's windowed Multiview projector, which Live preview captures. */
+  multiviewWindow: string;
 }
 
 const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
@@ -68,5 +73,8 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     obsPassword: process.env.OBS_PASSWORD ?? '',
     autoBroadcast: (['running', 'focused', 'off'] as const).find((r) => r === process.env.AUTO_BROADCAST) ?? 'running',
     whepUrl: process.env.WHEP_URL?.trim() ?? '',
+    ftbScene: process.env.FTB_SCENE?.trim() || 'FTB',
+    ftbMs: int('FTB_MS', 1000),
+    multiviewWindow: process.env.MULTIVIEW_WINDOW?.trim() || 'Projector - Multiview',
   };
 }

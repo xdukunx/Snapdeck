@@ -27,27 +27,25 @@ ffmpeg:
 # constrained baseline for Safari). 6 Mbit/s CBR, keyframe every 2 s.
 streams:
   # ---------------------------------------------------------------------------
-  # A) OBS Multiview in a window (default).
-  #    OBS: right-click the preview -> Multiview (Windowed). Keep the window open
-  #    (behind others is fine, minimized is not). Title must match exactly;
-  #    English OBS: "Windowed Projector (Multiview)".
-  #    Capture is CPU (gdigrab), encode is GPU.
+  # A) OBS Multiview projector window (default).
+  #    Snapdeck opens it through OBS WebSocket when an iPad picks Live; by hand:
+  #    right-click the OBS preview -> Multiview (Windowed). OBS 32 (English)
+  #    titles it "Projector - Multiview".
+  #    Captured with Windows Graphics Capture (gfxcapture, ffmpeg 8+): reads the
+  #    window's own pixels on the GPU, so other windows covering it do not show
+  #    up. It must not be minimized. Encode is GPU.
   multiview:
-    - "exec:ffmpeg -hide_banner -loglevel error -f gdigrab -framerate 30 -draw_mouse 0 -i title=\"Windowed Projector (Multiview)\" -vf scale=1280:-2,format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+    - "exec:ffmpeg -hide_banner -loglevel error -f lavfi -i \"gfxcapture=window_title='^Projector - Multiview':capture_cursor=0:max_framerate=30:width=1280:height=720:resize_mode=scale_aspect\" -vf hwdownload,format=bgra,format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
 
-  # ---------------------------------------------------------------------------
-  # A2) OBS Multiview as a fullscreen projector on a second monitor, captured
-  #     entirely on the GPU (Desktop Duplication -> NVENC, no CPU copy).
-  #     OBS: right-click the preview -> Fullscreen Projector (Multiview) -> monitor 2.
-  #     output_idx is the monitor number counted from 0. Lowest PC load; needs a
-  #     spare display (a cheap HDMI dummy plug works). Point WHEP_URL at src=multiview_gpu.
-  multiview_gpu:
-    - "exec:ffmpeg -hide_banner -loglevel error -f lavfi -i ddagrab=output_idx=1:framerate=30:draw_mouse=0 -vf scale_d3d11=1280:-2 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+  # A-old) Same window via gdigrab, for ffmpeg older than 8. It copies whatever is
+  #    on screen at the window's position, so keep the projector uncovered.
+  multiview_gdi:
+    - "exec:ffmpeg -hide_banner -loglevel error -f gdigrab -framerate 30 -draw_mouse 0 -i \"title=Projector - Multiview\" -vf scale=1280:-2,format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
 
   # ---------------------------------------------------------------------------
   # B) Program only, via OBS Virtual Camera (Start Virtual Camera in OBS).
   program:
-    - "exec:ffmpeg -hide_banner -loglevel error -f dshow -rtbufsize 64M -i video=\"OBS Virtual Camera\" -vf format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
+    - "exec:ffmpeg -hide_banner -loglevel error -f dshow -rtbufsize 64M -i \"video=OBS Virtual Camera\" -vf format=yuv420p -r 30 -c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc cbr -b:v 6M -maxrate 6M -bufsize 3M -g 60 -bf 0 -profile:v baseline -an -rtsp_transport tcp -f rtsp {output}"
 
   # ---------------------------------------------------------------------------
   # T) Test pattern: checks go2rtc, the encoder and the iPad connection

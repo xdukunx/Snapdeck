@@ -93,6 +93,11 @@ Set `OS_ADAPTER=mock` in `.env` to simulate system actions (no keys sent, volume
 |---|---|
 | Scene key | Studio Mode: cue to Preview (green tally). Otherwise: switch Program (red tally). |
 | CUT | Preview → Program as a hard cut, whatever transition is selected (the selected one is restored). |
+| MIX / DIP / WIPE / STING keys | Pick the OBS transition that AUTO and the T-bar use (built from your OBS transitions). |
+| Rate keys (0.5 / 1 / 2 s) | Set the OBS transition duration. |
+| T-bar | Drag to mix live; let go past 90% to take, lower to cancel. |
+| FTB | Fade Program to black (an empty `FTB` scene is created in OBS on first use) and back. |
+| Bus: 2 rows | Program row on top (tap = hard cut to air), Preview row below (tap = cue). |
 | AUTO | Preview → Program with the selected transition (Fade, Stinger, …). |
 | Stream / Record / Replay Buf / Studio keys | Toggle the output; the LED follows OBS's real state. |
 | Save Clip | Saves the replay buffer. |

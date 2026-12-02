@@ -319,7 +319,14 @@ textarea {
   box-shadow: 0 0 0 2px rgb(255 59 48 / 0.9), 0 0 16px rgb(255 59 48 / 0.35);
 }
 
+/* FTB key blinks while Program is black, like a hardware FTB. */
+@keyframes ftb-blink {
+  50% { opacity: 0.45; }
+}
+.ftb-blink > .keycap { animation: ftb-blink 1s steps(1, end) infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  .ftb-blink > .keycap { animation: none; }
   .keycap, .keycap[data-pressed='true'] { transition: none; transform: none; }
   .keywell.flash-ok, .keywell.flash-fail { animation: none; }
 }

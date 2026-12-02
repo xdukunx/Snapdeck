@@ -1,5 +1,5 @@
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
-import type { ObsInput, ObsState } from '@snapdeck/shared';
+import type { ObsInput, ObsState, ObsTransition } from '@snapdeck/shared';
 import type { Store } from '../state/store';
 
 /**
@@ -21,16 +21,26 @@ export interface ObsBridgeOptions {
   notice?: (level: 'info' | 'warn' | 'error', text: string) => void;
   /** Reconnect delays in ms; the last one repeats. */
   backoff?: number[];
+  /** Empty scene used for fade to black (created on first use). */
+  ftbScene?: string;
+  /** Fade-to-black duration in ms. */
+  ftbMs?: number;
+  /** Extra wait after a transition before restoring the selected one (tests use 0). */
+  settleMs?: number;
 }
 
 const MAX_INPUTS = 24;
+/** Letting go of the T-bar past this point takes the transition to air. */
+export const TBAR_TAKE = 0.9;
 /** Close code obs-websocket uses for a failed password. */
 const AUTH_FAILED = 4009;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
  * Owns state.obs. Connects to OBS WebSocket v5 and keeps reconnecting while
- * OBS is closed, mirrors scenes / Studio Mode / outputs / audio inputs into
- * the store from events, and exposes the switcher actions.
+ * OBS is closed, mirrors scenes / Studio Mode / outputs / audio inputs /
+ * transitions into the store from events, and exposes the switcher actions.
  */
 export class ObsBridge {
   #client: ObsClient;
@@ -39,15 +49,20 @@ export class ObsBridge {
   #stopped = true;
   #connecting = false;
   #authWarned = false;
-  readonly #opts: Required<Pick<ObsBridgeOptions, 'backoff'>> & ObsBridgeOptions;
+  /** Program and Preview before the last fade to black, to come back to. */
+  #ftbReturn: { program: string | null; preview: string | null } | null = null;
+  /** Serialises transition juggling (CUT, FTB, Program bus) so restores never interleave. */
+  #queue: Promise<unknown> = Promise.resolve();
+  readonly #opts: Required<Pick<ObsBridgeOptions, 'backoff' | 'ftbScene' | 'ftbMs' | 'settleMs'>> & ObsBridgeOptions;
 
   constructor(
     private readonly store: Store,
     opts: ObsBridgeOptions,
     client?: ObsClient,
   ) {
-    this.#opts = { backoff: [1000, 2000, 5000], ...opts };
+    this.#opts = { backoff: [1000, 2000, 5000], ftbScene: 'FTB', ftbMs: 1000, settleMs: 150, ...opts };
     this.#client = client ?? (new OBSWebSocket() as unknown as ObsClient);
+    this.#patch({ ftbScene: this.#opts.ftbScene });
     this.#wire();
   }
 
@@ -73,7 +88,7 @@ export class ObsBridge {
     void this.#connect();
   }
 
-  // ---------- actions ----------
+  // ---------- switching ----------
 
   async selectScene(scene: string): Promise<void> {
     this.#requireConnected();
@@ -81,42 +96,107 @@ export class ObsBridge {
     else await this.#client.call('SetCurrentProgramScene', { sceneName: scene });
   }
 
+  /** Program bus: straight to air with a hard cut, like a hardware Program row. */
   async programScene(scene: string): Promise<void> {
     this.#requireConnected();
-    await this.#client.call('SetCurrentProgramScene', { sceneName: scene });
+    await this.#withTransition({ kind: 'cut_transition' }, () => this.#client.call('SetCurrentProgramScene', { sceneName: scene }));
   }
 
   /** Preview -> Program with a hard cut, then restore the selected transition. */
   async cut(): Promise<void> {
     this.#requireStudio();
-    const list = await this.#client.call('GetSceneTransitionList');
-    const current: string | null = list.currentSceneTransitionName ?? null;
-    const cut = (list.transitions as Array<{ transitionName: string; transitionKind: string }>).find(
-      (t) => t.transitionKind === 'cut_transition',
-    );
-    if (!cut || cut.transitionName === current) {
-      // No cut transition installed, or it is already selected.
-      if (!cut) {
-        const preview = this.store.state.obs.previewScene;
-        if (!preview) throw new Error('Nothing on Preview');
-        await this.#client.call('SetCurrentProgramScene', { sceneName: preview });
-        return;
-      }
-      await this.#client.call('TriggerStudioModeTransition');
-      return;
-    }
-    await this.#client.call('SetCurrentSceneTransition', { transitionName: cut.transitionName });
-    try {
-      await this.#client.call('TriggerStudioModeTransition');
-    } finally {
-      if (current) await this.#client.call('SetCurrentSceneTransition', { transitionName: current }).catch(() => {});
-    }
+    const preview = this.store.state.obs.previewScene;
+    const done = await this.#withTransition({ kind: 'cut_transition' }, () => this.#client.call('TriggerStudioModeTransition'));
+    // No cut transition installed: switch Program directly.
+    if (!done && preview) await this.#client.call('SetCurrentProgramScene', { sceneName: preview });
   }
 
+  /** Preview -> Program with the selected transition. */
   async auto(): Promise<void> {
     this.#requireStudio();
     await this.#client.call('TriggerStudioModeTransition');
   }
+
+  // ---------- transition controls ----------
+
+  async selectTransition(name: string): Promise<void> {
+    this.#requireConnected();
+    if (!this.store.state.obs.transitions.some((t) => t.name === name)) throw new Error(`No transition named "${name}" in OBS`);
+    await this.#client.call('SetCurrentSceneTransition', { transitionName: name });
+  }
+
+  async setTransitionDuration(ms: number): Promise<void> {
+    this.#requireConnected();
+    const o = this.store.state.obs;
+    const current = o.transitions.find((t) => t.name === o.transition);
+    if (current?.fixed) throw new Error(`${current.name} has a fixed length; pick Fade or another adjustable transition`);
+    await this.#client.call('SetCurrentSceneTransitionDuration', { transitionDuration: Math.round(ms) });
+  }
+
+  /**
+   * T-bar position 0..1. release=false while dragging (OBS shows the live mix),
+   * true on let-go. OBS 32 never completes a transition when the T-bar is
+   * released over WebSocket (it always snaps back), so a let-go past TBAR_TAKE
+   * releases and then finishes with a hard cut; anything lower cancels.
+   */
+  async tbar(position: number, release: boolean): Promise<void> {
+    this.#requireStudio();
+    const o = this.store.state.obs;
+    const current = o.transitions.find((t) => t.name === o.transition);
+    if (current?.fixed) throw new Error(`The T-bar cannot drive ${current.name}; pick Fade or another adjustable transition`);
+    const p = Math.min(1, Math.max(0, position));
+    if (!release) {
+      await this.#client.call('SetTBarPosition', { position: Math.min(p, 0.99), release: false });
+      return;
+    }
+    await this.#client.call('SetTBarPosition', { position: Math.min(p, 0.99), release: true });
+    if (p >= TBAR_TAKE) await this.#withTransition({ kind: 'cut_transition' }, () => this.#client.call('TriggerStudioModeTransition'));
+  }
+
+  /**
+   * Fade to black and back, like a hardware FTB key: fades Program to an
+   * empty scene (created on first use) with a Fade transition, then on the
+   * second press fades back to what was on air and restores Preview.
+   */
+  async toggleFtb(): Promise<void> {
+    this.#requireConnected();
+    const o = this.store.state.obs;
+    const ftb = this.#opts.ftbScene;
+    const active = o.programScene === ftb;
+
+    let target: string;
+    let restorePreview: string | null = null;
+    if (active) {
+      target = this.#ftbReturn?.program ?? o.scenes.find((s) => s.name !== ftb)?.name ?? '';
+      if (!target) throw new Error('No scene to return to');
+      restorePreview = this.#ftbReturn?.preview ?? null;
+      this.#ftbReturn = null;
+    } else {
+      this.#ftbReturn = { program: o.programScene, preview: o.previewScene };
+      if (!o.scenes.some((s) => s.name === ftb)) {
+        await this.#client.call('CreateScene', { sceneName: ftb });
+        this.#opts.notice?.('info', `Created an empty scene "${ftb}" in OBS for fade to black`);
+        this.#opts.log?.('info', `created FTB scene "${ftb}"`);
+      }
+      target = ftb;
+    }
+
+    await this.#withTransition({ kind: 'fade_transition', durationMs: this.#opts.ftbMs }, () =>
+      this.#client.call('SetCurrentProgramScene', { sceneName: target }),
+    );
+    // Switching Program in Studio Mode swaps the old Program into Preview; put Preview back.
+    if (restorePreview && this.store.state.obs.studioMode) {
+      await this.#client.call('SetCurrentPreviewScene', { sceneName: restorePreview }).catch(() => {});
+    }
+  }
+
+  /** Opens a windowed Multiview projector (what Tier 2 live preview captures). */
+  async openMultiviewProjector(): Promise<void> {
+    this.#requireConnected();
+    await this.#client.call('OpenVideoMixProjector', { videoMixType: 'OBS_WEBSOCKET_VIDEO_MIX_TYPE_MULTIVIEW', monitorIndex: -1 });
+  }
+
+  // ---------- audio / outputs ----------
 
   async toggleStudioMode(): Promise<void> {
     this.#requireConnected();
@@ -174,11 +254,46 @@ export class ObsBridge {
 
   #requireStudio(): void {
     this.#requireConnected();
-    if (!this.store.state.obs.studioMode) throw new Error('Turn on Studio Mode to use Cut / Auto');
+    if (!this.store.state.obs.studioMode) throw new Error('Turn on Studio Mode to use Cut / Auto / T-bar');
   }
 
   #patch(p: Partial<ObsState>): void {
     this.store.update((s) => ({ obs: { ...s.obs, ...p } }));
+  }
+
+  /**
+   * Runs `fn` with a temporary transition (by kind) and, optionally, duration,
+   * then restores the user's selection once the transition has finished.
+   * Returns false (without running `fn`) when no transition of that kind exists.
+   */
+  #withTransition(want: { kind: string; durationMs?: number }, fn: () => Promise<unknown>): Promise<boolean> {
+    const job = this.#queue.then(async () => {
+      const list = await this.#client.call('GetSceneTransitionList');
+      const transitions = list.transitions as Array<{ transitionName: string; transitionKind: string; transitionFixed: boolean }>;
+      const pick = transitions.find((t) => t.transitionKind === want.kind);
+      if (!pick) return false;
+      const prevName: string | null = list.currentSceneTransitionName ?? null;
+      const prevDuration = this.store.state.obs.transitionDuration;
+      const switchName = pick.transitionName !== prevName;
+      const switchDuration = want.durationMs !== undefined && !pick.transitionFixed && want.durationMs !== prevDuration;
+
+      if (switchName) await this.#client.call('SetCurrentSceneTransition', { transitionName: pick.transitionName });
+      if (switchDuration) await this.#client.call('SetCurrentSceneTransitionDuration', { transitionDuration: want.durationMs });
+      try {
+        await fn();
+        // Let the transition run before touching the selection again.
+        const runFor = pick.transitionFixed ? 0 : (want.durationMs ?? prevDuration ?? 300);
+        if (switchName || switchDuration) await sleep(runFor + this.#opts.settleMs);
+      } finally {
+        if (switchName && prevName) await this.#client.call('SetCurrentSceneTransition', { transitionName: prevName }).catch(() => {});
+        if (switchDuration && prevDuration) {
+          await this.#client.call('SetCurrentSceneTransitionDuration', { transitionDuration: prevDuration }).catch(() => {});
+        }
+      }
+      return true;
+    });
+    this.#queue = job.catch(() => {});
+    return job;
   }
 
   async #connect(): Promise<void> {
@@ -242,12 +357,24 @@ export class ObsBridge {
       recording: !!record.outputActive,
       replayBuffer: !!replay.outputActive,
     });
-    await this.#refreshInputs();
+    await Promise.all([this.#refreshInputs(), this.#refreshTransitions()]);
   }
 
   async #refreshScenes(): Promise<void> {
     const r = await this.#client.call('GetSceneList');
     this.#patch({ scenes: orderScenes(r.scenes) });
+  }
+
+  async #refreshTransitions(): Promise<void> {
+    const [list, current] = await Promise.all([
+      this.#client.call('GetSceneTransitionList'),
+      this.#client.call('GetCurrentSceneTransition').catch(() => null),
+    ]);
+    const transitions: ObsTransition[] = (
+      (list.transitions ?? []) as Array<{ transitionName: string; transitionKind: string; transitionFixed: boolean }>
+    ).map((t) => ({ name: t.transitionName, kind: t.transitionKind, fixed: !!t.transitionFixed }));
+    const duration = current && typeof current.transitionDuration === 'number' ? current.transitionDuration : this.store.state.obs.transitionDuration;
+    this.#patch({ transitions, transition: list.currentSceneTransitionName ?? null, transitionDuration: duration });
   }
 
   /** Audio inputs = inputs that answer GetInputMute; video-only sources reject it. */
@@ -280,7 +407,20 @@ export class ObsBridge {
     c.on('ConnectionClosed', () => {
       const wasConnected = this.store.state.obs.connected;
       this.store.update((s) => ({
-        obs: { ...s.obs, connected: false, programScene: null, previewScene: null, scenes: [], inputs: [], streaming: false, recording: false, replayBuffer: false },
+        obs: {
+          ...s.obs,
+          connected: false,
+          programScene: null,
+          previewScene: null,
+          scenes: [],
+          inputs: [],
+          streaming: false,
+          recording: false,
+          replayBuffer: false,
+          transitions: [],
+          transition: null,
+          transitionActive: false,
+        },
       }));
       if (wasConnected) {
         this.#opts.log?.('warn', 'OBS connection closed');
@@ -309,6 +449,16 @@ export class ObsBridge {
     c.on('InputCreated', soft(() => this.#refreshInputs()));
     c.on('InputRemoved', soft(() => this.#refreshInputs()));
     c.on('InputNameChanged', soft(() => this.#refreshInputs()));
+    c.on('CurrentSceneTransitionChanged', (e) => {
+      this.#patch({ transition: e.transitionName ?? null });
+      // A transition added in OBS since the last pull: refresh the list (no event exists for that).
+      if (e.transitionName && !this.store.state.obs.transitions.some((t) => t.name === e.transitionName)) {
+        void this.#refreshTransitions().catch(() => {});
+      }
+    });
+    c.on('CurrentSceneTransitionDurationChanged', (e) => this.#patch({ transitionDuration: Number(e.transitionDuration) }));
+    c.on('SceneTransitionStarted', () => this.#patch({ transitionActive: true }));
+    c.on('SceneTransitionEnded', () => this.#patch({ transitionActive: false }));
     c.on('ExitStarted', () => this.#patch({ running: false }));
   }
 }

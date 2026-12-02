@@ -29,8 +29,11 @@ up, so a slow phone never slows down the others.
    (`winget install Gyan.FFmpeg`). Re-run with `-Force` to regenerate the config.
 2. `pnpm go2rtc` starts it. http://127.0.0.1:1984 lists the streams; `test` plays a
    test pattern without OBS, handy for checking the iPad connection first.
-3. In OBS, right-click the preview → **Multiview (Windowed)**. Leave that window open
-   (behind other windows is fine; minimized is not).
+3. Nothing to open by hand: when an iPad picks **Live**, Snapdeck asks OBS to open
+   its windowed Multiview projector if it is not open yet. Keep that window open and
+   not minimized; it can sit behind other windows (it is captured with Windows
+   Graphics Capture, which reads the window itself, not the screen). If OBS runs in
+   another language, set `MULTIVIEW_WINDOW` in `.env` to the projector's title.
 4. `.env`: `WHEP_URL=http://127.0.0.1:1984/api/webrtc?src=multiview`
    (`src=test` for the test pattern).
 5. `pnpm firewall` (adds UDP/TCP 8555), then restart Snapdeck.
@@ -40,16 +43,14 @@ up, so a slow phone never slows down the others.
 
 | Stream | Capture | Encode | Use when |
 |---|---|---|---|
-| `multiview` (default) | gdigrab of the windowed Multiview projector (CPU) | GPU | Single monitor |
-| `multiview_gpu` | Desktop Duplication of a fullscreen projector (GPU, zero-copy) | NVENC | A second display (or an HDMI dummy plug); lowest PC load |
+| `multiview` (default) | Windows Graphics Capture of the Multiview projector window (GPU; works when covered) | GPU | Normal use (ffmpeg 8+) |
+| `multiview_gdi` | gdigrab of the same window (copies the screen area, so it must stay uncovered) | GPU | Older ffmpeg only |
 | `program` | OBS Virtual Camera | GPU | Program only, no Multiview |
 | `test` | Test pattern | GPU | Checking the setup without OBS |
 
-Measured on this PC (RTX 5060 Ti) with the `test` stream: 1280×720 at 30 fps into
-the browser, NVENC encoder at about 1%, ffmpeg at about 5% of one CPU core. With
-`multiview`, most of the remaining PC cost is the window capture itself;
-`multiview_gpu` removes it. If `multiview` shows a black picture, window capture
-cannot read the projector on this PC: use `multiview_gpu` instead.
+Measured on this PC (RTX 5060 Ti, ffmpeg 9): the real OBS Multiview arrives through
+go2rtc at 1280×720; with the `test` stream the NVENC encoder sits at about 1% and
+ffmpeg at about 5% of one CPU core.
 
 ### Making the touch boxes line up
 
@@ -88,5 +89,5 @@ listens on loopback only.
 |---|---|
 | "Is go2rtc / MediaMTX running?" | Start go2rtc; check `WHEP_URL`. |
 | Dot stays amber, then "Media connection failed" | The iPad cannot reach port 8555: add the right IP to `candidates`, run `pnpm firewall`. |
-| Black video | The projector window title is wrong or the window is minimized; check http://127.0.0.1:1984. |
+| Black video | The projector window is minimized, or OBS titles it differently (set `MULTIVIEW_WINDOW`); check http://127.0.0.1:1984. |
 | Taps hit the wrong camera | Set `multiview.layout` to match OBS. |

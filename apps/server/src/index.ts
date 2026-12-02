@@ -80,8 +80,29 @@ const obs = config.obsEnabled
       password: config.obsPassword,
       log: (level, msg) => log(`[obs] ${msg}`),
       notice: (level, text) => notify(level, text),
+      ftbScene: config.ftbScene,
+      ftbMs: config.ftbMs,
     })
   : undefined;
+
+/**
+ * Live preview captures OBS's windowed Multiview projector. If an iPad asks
+ * for it and the window is not open, open it through OBS and wait for it to
+ * appear, so go2rtc finds it when it starts the capture.
+ */
+async function ensureMultiviewProjector(): Promise<void> {
+  if (!obs?.connected || !os.hasWindow || !/[?&]src=multiview(&|$)/.test(config.whepUrl)) return;
+  if (await os.hasWindow(config.multiviewWindow)) return;
+  await obs.openMultiviewProjector();
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (await os.hasWindow(config.multiviewWindow)) {
+      log(`[preview] opened the OBS Multiview projector for Live preview`);
+      return;
+    }
+  }
+  log(`[preview] asked OBS for a Multiview projector, but no window titled "${config.multiviewWindow}" appeared (set MULTIVIEW_WINDOW if OBS uses another language)`);
+}
 
 const { app, hub } = await createApp({
   store,
@@ -93,6 +114,7 @@ const { app, hub } = await createApp({
   clientDist: config.clientDist,
   publicUrl: () => endpoints(config.port, tls, net).primary,
   whepUrl: config.whepUrl || undefined,
+  beforeWhep: ensureMultiviewProjector,
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     transport: process.stdout.isTTY ? { target: 'pino-pretty', options: { ignore: 'pid,hostname', translateTime: 'HH:MM:ss' } } : undefined,

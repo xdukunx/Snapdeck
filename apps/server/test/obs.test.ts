@@ -21,6 +21,9 @@ class FakeObs extends EventEmitter implements ObsClient {
   program = 'Cam 1';
   preview = 'Cam 2';
   transition = 'Fade';
+  duration = 300;
+  // UI order, top first (obs-websocket reports it reversed with sceneIndex).
+  sceneNames = ['Cam 1', 'Cam 2', 'BRB'];
 
   async connect() {
     if (this.connectError) throw this.connectError;
@@ -37,12 +40,18 @@ class FakeObs extends EventEmitter implements ObsClient {
           currentProgramSceneName: this.program,
           currentPreviewSceneName: this.preview,
           // obs-websocket lists bottom-up: index 0 is the last scene in the UI.
-          scenes: [
-            { sceneName: 'BRB', sceneIndex: 0 },
-            { sceneName: 'Cam 2', sceneIndex: 1 },
-            { sceneName: 'Cam 1', sceneIndex: 2 },
-          ],
+          scenes: this.sceneList(),
         };
+      case 'CreateScene':
+        this.sceneNames.push(String(data?.sceneName));
+        this.emit('SceneListChanged', { scenes: this.sceneList() });
+        return {};
+      case 'GetCurrentSceneTransition':
+        return { transitionName: this.transition, transitionFixed: this.transition !== 'Fade', transitionDuration: this.duration };
+      case 'SetCurrentSceneTransitionDuration':
+        this.duration = Number(data?.transitionDuration);
+        this.emit('CurrentSceneTransitionDurationChanged', { transitionDuration: this.duration });
+        return {};
       case 'GetStudioModeEnabled':
         return { studioModeEnabled: this.studio };
       case 'GetStreamStatus':
@@ -63,12 +72,14 @@ class FakeObs extends EventEmitter implements ObsClient {
         return {
           currentSceneTransitionName: this.transition,
           transitions: [
-            { transitionName: 'Cut', transitionKind: 'cut_transition' },
-            { transitionName: 'Fade', transitionKind: 'fade_transition' },
+            { transitionName: 'Cut', transitionKind: 'cut_transition', transitionFixed: true },
+            { transitionName: 'Fade', transitionKind: 'fade_transition', transitionFixed: false },
+            { transitionName: 'Stinger', transitionKind: 'obs_stinger_transition', transitionFixed: true },
           ],
         };
       case 'SetCurrentSceneTransition':
         this.transition = String(data?.transitionName);
+        this.emit('CurrentSceneTransitionChanged', { transitionName: this.transition });
         return {};
       case 'TriggerStudioModeTransition': {
         const p = this.program;
@@ -82,13 +93,24 @@ class FakeObs extends EventEmitter implements ObsClient {
         this.preview = String(data?.sceneName);
         this.emit('CurrentPreviewSceneChanged', { sceneName: this.preview });
         return {};
-      case 'SetCurrentProgramScene':
+      case 'SetCurrentProgramScene': {
+        // Like OBS in Studio Mode: the old Program moves to Preview.
+        const old = this.program;
         this.program = String(data?.sceneName);
         this.emit('CurrentProgramSceneChanged', { sceneName: this.program });
+        if (this.studio) {
+          this.preview = old;
+          this.emit('CurrentPreviewSceneChanged', { sceneName: this.preview });
+        }
         return {};
+      }
       default:
         return {};
     }
+  }
+
+  sceneList() {
+    return this.sceneNames.map((sceneName, i) => ({ sceneName, sceneIndex: this.sceneNames.length - 1 - i })).reverse();
   }
 }
 
@@ -96,12 +118,91 @@ async function connected() {
   const store = newStore();
   const fake = new FakeObs();
   const notices: string[] = [];
-  const bridge = new ObsBridge(store, { url: 'ws://x', notice: (_l, t) => notices.push(t), backoff: [5] }, fake);
+  const bridge = new ObsBridge(
+    store,
+    { url: 'ws://x', notice: (_l, t) => notices.push(t), backoff: [5], settleMs: 0, ftbMs: 40 },
+    fake,
+  );
   bridge.start();
   await vi.waitFor(() => expect(store.state.obs.connected).toBe(true));
   await vi.waitFor(() => expect(store.state.obs.inputs.length).toBe(2));
+  await vi.waitFor(() => expect(store.state.obs.transitions.length).toBe(3));
   return { store, fake, bridge, notices };
 }
+
+describe('ObsBridge transitions (hardware-style controls)', () => {
+  it('mirrors the transition list, current transition and duration', async () => {
+    const { store, bridge } = await connected();
+    expect(store.state.obs.transitions.map((t) => `${t.name}:${t.fixed}`)).toEqual(['Cut:true', 'Fade:false', 'Stinger:true']);
+    expect(store.state.obs.transition).toBe('Fade');
+    expect(store.state.obs.transitionDuration).toBe(300);
+    await bridge.stop();
+  });
+
+  it('picks a transition and sets the rate, refusing rate on fixed ones', async () => {
+    const { store, fake, bridge } = await connected();
+    await bridge.setTransitionDuration(1000);
+    expect(store.state.obs.transitionDuration).toBe(1000);
+    await bridge.selectTransition('Stinger');
+    expect(store.state.obs.transition).toBe('Stinger');
+    await expect(bridge.setTransitionDuration(500)).rejects.toThrow(/fixed length/);
+    await expect(bridge.selectTransition('Nope')).rejects.toThrow(/No transition/);
+    expect(fake.duration).toBe(1000);
+    await bridge.stop();
+  });
+
+  it('T-bar: drag sends release=false, let-go past 90% takes with a hard cut', async () => {
+    const { store, fake, bridge } = await connected();
+    await bridge.tbar(0.5, false);
+    expect(fake.calls.at(-1)).toEqual(['SetTBarPosition', { position: 0.5, release: false }]);
+    await bridge.tbar(0.95, true);
+    expect(store.state.obs.programScene).toBe('Cam 2');
+    expect(fake.transition).toBe('Fade'); // selection restored after the cut
+    const tail = fake.calls.slice(-5).map(([r]) => r);
+    expect(tail).toEqual(['SetTBarPosition', 'GetSceneTransitionList', 'SetCurrentSceneTransition', 'TriggerStudioModeTransition', 'SetCurrentSceneTransition']);
+    await bridge.stop();
+  });
+
+  it('T-bar: let-go below 90% cancels', async () => {
+    const { store, bridge } = await connected();
+    await bridge.tbar(0.6, true);
+    expect(store.state.obs.programScene).toBe('Cam 1');
+    await bridge.stop();
+  });
+
+  it('T-bar refuses fixed transitions', async () => {
+    const { bridge } = await connected();
+    await bridge.selectTransition('Stinger');
+    await expect(bridge.tbar(0.5, false)).rejects.toThrow(/T-bar cannot drive Stinger/);
+    await bridge.stop();
+  });
+
+  it('FTB creates the black scene once, fades to it, and comes back restoring Preview', async () => {
+    const { store, fake, bridge, notices } = await connected();
+    await bridge.toggleFtb();
+    expect(store.state.obs.programScene).toBe('FTB');
+    expect(fake.sceneNames).toContain('FTB');
+    expect(notices.some((n) => /Created an empty scene "FTB"/.test(n))).toBe(true);
+    expect(fake.transition).toBe('Fade');
+    expect(fake.duration).toBe(300); // FTB length was temporary
+    await bridge.toggleFtb();
+    expect(store.state.obs.programScene).toBe('Cam 1');
+    expect(store.state.obs.previewScene).toBe('Cam 2');
+    const creates = fake.calls.filter(([r]) => r === 'CreateScene');
+    await bridge.toggleFtb();
+    await bridge.toggleFtb();
+    expect(fake.calls.filter(([r]) => r === 'CreateScene')).toHaveLength(creates.length); // only once
+    await bridge.stop();
+  });
+
+  it('Program bus takes a scene with a hard cut and restores the transition', async () => {
+    const { store, fake, bridge } = await connected();
+    await bridge.programScene('BRB');
+    expect(store.state.obs.programScene).toBe('BRB');
+    expect(fake.calls.filter(([r]) => r === 'SetCurrentSceneTransition').map(([, d]) => d?.transitionName)).toEqual(['Cut', 'Fade']);
+    await bridge.stop();
+  });
+});
 
 describe('ObsBridge', () => {
   it('pulls the full state on connect, in OBS UI order', async () => {

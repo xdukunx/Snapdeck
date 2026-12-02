@@ -79,10 +79,6 @@ if ((Test-Path $yaml) -and -not $Force) {
 } else {
   $text = Get-Content (Join-Path $root 'docs\go2rtc.yaml') -Raw
   $text = $text.Replace($encoders.nvenc, $encoders[$Encoder])
-  if ($Encoder -ne 'nvenc') {
-    # The GPU-only Desktop Duplication path needs D3D11 frames NVENC can take directly.
-    $text = $text -replace '(?ms)^  multiview_gpu:.*?(?=^  # -{10,})', ''
-  }
   $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
     $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Hyper-V|Loopback'
   } | Sort-Object { if ($_.InterfaceAlias -match 'Tailscale') { 0 } else { 1 } } | Select-Object -ExpandProperty IPAddress

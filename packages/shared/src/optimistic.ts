@@ -34,6 +34,12 @@ export function applyOptimistic(state: AppState, action: Action): AppState {
     case 'obs.scene.program':
       if (!state.obs.connected) return state;
       return { ...state, obs: { ...state.obs, programScene: action.scene } };
+    case 'obs.transition.select':
+      if (!state.obs.connected) return state;
+      return { ...state, obs: { ...state.obs, transition: action.name } };
+    case 'obs.transition.duration':
+      if (!state.obs.connected) return state;
+      return { ...state, obs: { ...state.obs, transitionDuration: action.ms } };
     case 'obs.input.mute.toggle':
       return {
         ...state,

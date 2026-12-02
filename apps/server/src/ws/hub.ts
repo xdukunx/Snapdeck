@@ -169,12 +169,18 @@ export class Hub {
 
   async #action(client: Client, id: string, action: Parameters<typeof runAction>[0]): Promise<void> {
     const ack: ActionAckMsg = { type: 'ACTION_ACK', id, ok: true };
+    const started = performance.now();
     try {
       await runAction(action, this.ctx);
     } catch (err) {
       ack.ok = false;
       ack.error = err instanceof Error ? err.message : String(err);
-      this.ctx.log.warn({ action: action.type, err: ack.error }, 'action failed');
+      this.ctx.log.warn({ action: action.type, device: client.device?.deviceName, err: ack.error }, 'action failed');
+    }
+    // One line per press (not per drag frame), so "the button did nothing" can be told apart from "OBS did nothing".
+    const continuous = action.type === 'system.volume.set' || action.type === 'obs.input.volume.set' || (action.type === 'obs.tbar' && !action.release);
+    if (ack.ok && !continuous) {
+      this.ctx.log.info({ action: action.type, device: client.device?.deviceName, ms: Math.round(performance.now() - started) }, 'action');
     }
     this.#send(client, ack);
   }

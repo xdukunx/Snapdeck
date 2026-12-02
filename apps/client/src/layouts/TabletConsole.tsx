@@ -6,6 +6,8 @@ import { usePreviewFeed } from '../broadcast/previewBus';
 import { WhepPlayer } from '../broadcast/WhepPlayer';
 import { useDeck } from '../store/deck';
 import { SwitcherBus } from '../broadcast/SwitcherBus';
+import { TBar } from '../broadcast/TBar';
+import { TransitionPanel } from '../broadcast/TransitionPanel';
 import { useSwitcher } from '../broadcast/useSwitcher';
 import { DeckGrid } from '../components/DeckGrid';
 import { Mixer } from '../components/Mixer';
@@ -31,7 +33,22 @@ function useWide() {
 export function TabletConsole({ page }: { page: DeckPage }) {
   const wide = useWide();
   const sw = useSwitcher();
-  const [tab, setTab] = useState<'keys' | 'mixer'>('keys');
+  const [tab, setTab] = useState<'transition' | 'keys' | 'mixer'>('transition');
+  const [busRows, setBusRowsState] = useState<'single' | 'double'>(() => {
+    try {
+      return localStorage.getItem('snapdeck.busRows') === 'double' ? 'double' : 'single';
+    } catch {
+      return 'single';
+    }
+  });
+  const setBusRows = (r: 'single' | 'double') => {
+    setBusRowsState(r);
+    try {
+      localStorage.setItem('snapdeck.busRows', r);
+    } catch {
+      // storage blocked: choice lasts for this session
+    }
+  };
   const { obs } = sw;
   const features = useDeck((s) => s.view?.server.features) ?? { screenshots: false, whep: false };
   const layout = useDeck((s) => s.view?.decks.multiview?.layout);
@@ -61,15 +78,39 @@ export function TabletConsole({ page }: { page: DeckPage }) {
           {monitorBody()}
         </Monitor>
         <div className="shrink-0">
-          <SwitcherBus sw={sw} columns={Math.max(4, Math.min(obs.scenes.length || 4, wide ? 6 : 6))} />
+          <div className="mb-1.5 flex items-center justify-end gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Bus</span>
+            <div className="flex rounded-full bg-black/40 p-0.5" role="radiogroup" aria-label="Scene bus rows">
+              {(['single', 'double'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={busRows === r}
+                  aria-label={r === 'single' ? '1 row' : '2 rows'}
+                  disabled={r === 'double' && !obs.studioMode}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] disabled:opacity-30 ${busRows === r ? 'bg-white/15 text-zinc-100' : 'text-zinc-500'}`}
+                  onPointerDown={() => setBusRows(r)}
+                >
+                  {r === 'single' ? '1 row' : '2 rows'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <SwitcherBus sw={sw} rows={busRows} columns={Math.max(4, Math.min(sw.busScenes.length || 4, wide ? 8 : 7))} />
         </div>
       </section>
 
       <aside className={`flex min-h-0 gap-3 ${wide ? '' : 'flex-col-reverse'}`}>
-        <TouchStrip orientation={wide ? 'vertical' : 'horizontal'} step={5} label="PC" className={wide ? 'w-[84px] shrink-0' : 'h-[84px] shrink-0'} />
+        <TBar
+          orientation={wide ? 'vertical' : 'horizontal'}
+          disabled={!sw.canTransition || !sw.adjustable}
+          onMove={sw.tbar}
+          className={wide ? 'w-[76px] shrink-0' : 'h-[64px] shrink-0'}
+        />
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
           <div className="glass flex shrink-0 rounded-full p-1" role="tablist">
-            {(['keys', 'mixer'] as const).map((t) => (
+            {(['transition', 'keys', 'mixer'] as const).map((t) => (
               <button
                 key={t}
                 role="tab"
@@ -78,16 +119,21 @@ export function TabletConsole({ page }: { page: DeckPage }) {
                 className={`h-8 flex-1 rounded-full text-[12px] font-semibold tracking-wide ${tab === t ? 'bg-white/12 text-zinc-100' : 'text-zinc-500'}`}
                 onPointerDown={() => setTab(t)}
               >
-                {t === 'keys' ? 'Keys' : `Mixer${obs.inputs.length ? ` · ${obs.inputs.length}` : ''}`}
+                {t === 'transition' ? 'Transition' : t === 'keys' ? 'Keys' : `Mixer${obs.inputs.length ? ` · ${obs.inputs.length}` : ''}`}
               </button>
             ))}
           </div>
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {tab === 'keys' ? (
-              <DeckGrid page={deckPage} columns={wide ? 2 : 7} maxKey={wide ? 150 : 120} center={wide} />
-            ) : (
-              <MixerFor demo={sw.demo} inputs={obs.inputs} />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {tab === 'transition' && <TransitionPanel sw={sw} />}
+            {tab === 'keys' && (
+              <div className="flex h-full flex-col gap-3">
+                <div className="min-h-0 flex-1">
+                  <DeckGrid page={deckPage} columns={wide ? 2 : 7} maxKey={wide ? 150 : 120} center={wide} />
+                </div>
+                <TouchStrip orientation="horizontal" step={5} label="PC" className="h-[76px] shrink-0" />
+              </div>
             )}
+            {tab === 'mixer' && <MixerFor demo={sw.demo} inputs={obs.inputs} />}
           </div>
         </div>
       </aside>

@@ -96,6 +96,10 @@ export class WindowsOSAdapter implements OSAdapter {
     this.launcher(cmd, args.map(expandEnv), cwd ? expandEnv(cwd) : undefined);
   }
 
+  async hasWindow(title: string) {
+    return (await this.call('haswin', title)) === '1';
+  }
+
   async isProcessRunning(names: string[]) {
     return (await this.call('running', names.join(','))) === '1';
   }

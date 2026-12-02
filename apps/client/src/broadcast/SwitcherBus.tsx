@@ -1,4 +1,5 @@
 import { DeckButton } from '../components/DeckButton';
+import { formatRate } from './obsDefaults';
 import type { Switcher } from './useSwitcher';
 
 const PLACEHOLDER = ['Scene 1', 'Scene 2', 'Scene 3', 'Scene 4'];
@@ -13,63 +14,80 @@ interface Props {
   /** Where CUT/AUTO sit: to the right of the scenes, or in their own row below. */
   transitions?: 'side' | 'below';
   maxScenes?: number;
+  /**
+   * 'single': one row, tap = Preview (Studio Mode) or air (without).
+   * 'double': hardware layout, Program row on top (tap = hard cut to air),
+   * Preview row below (tap = cue). Needs Studio Mode; otherwise single.
+   */
+  rows?: 'single' | 'double';
 }
 
 /**
  * Switcher bus: one key per OBS scene with tally LEDs (green = Preview,
- * red = Program), plus hardware-style CUT and AUTO keys.
- * Studio Mode: a tap cues the scene on Preview, CUT/AUTO take it to air.
- * Without Studio Mode: a tap switches Program directly.
+ * red = Program), plus hardware-style CUT and AUTO keys. AUTO shows the
+ * transition and rate it will use.
  */
-export function SwitcherBus({ sw, columns, transitions = 'side', maxScenes = 16 }: Props) {
+export function SwitcherBus({ sw, columns, transitions = 'side', maxScenes = 16, rows = 'single' }: Props) {
   const { obs } = sw;
-  const scenes = obs.scenes.length ? obs.scenes.map((s) => s.name).slice(0, maxScenes) : PLACEHOLDER;
-  const placeholders = !obs.scenes.length;
+  const scenes = sw.busScenes.length ? sw.busScenes.slice(0, maxScenes) : PLACEHOLDER;
+  const placeholders = !sw.busScenes.length;
+  const double = rows === 'double' && obs.studioMode;
 
-  // Below the bus they span half the width each, so they become wide, short keys.
   const wide = transitions === 'below';
   const tKey = wide ? { shape: 'wide' as const, className: 'h-[72px]' } : {};
+  const autoBadge = sw.current ? `${sw.current.name.slice(0, 8)}${sw.adjustable ? ` ${formatRate(obs.transitionDuration)}` : ''}` : undefined;
   const transitionKeys = (
     <>
-      <DeckButton
-        id="cut"
-        label="Cut"
-        icon="sd:cut"
-        accent="#f4f4f5"
-        disabled={!sw.canTransition}
-        onPress={sw.cut}
-        {...tKey}
-      />
+      <DeckButton id="cut" label="Cut" icon="sd:cut" accent="#f4f4f5" disabled={!sw.canTransition} onPress={sw.cut} {...tKey} />
       <DeckButton
         id="auto"
         label="Auto"
         icon="sd:auto"
         accent="#fbbf24"
         led={sw.canTransition}
+        badge={wide ? undefined : autoBadge}
         disabled={!sw.canTransition}
         onPress={sw.auto}
         {...tKey}
-      />
+      >
+        {wide && autoBadge && <span className="font-mono text-[10px] text-amber-200/80">{autoBadge}</span>}
+      </DeckButton>
     </>
   );
 
-  const bus = (
-    <div className="grid flex-1 gap-2.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-      {scenes.map((name) => (
-        <DeckButton
-          key={name}
-          id={`scene-${name}`}
-          label={name}
-          icon={<span className="font-mono text-[22px] font-bold leading-none text-zinc-100">{legend(name)}</span>}
-          tally={name === obs.programScene ? 'program' : name === obs.previewScene ? 'preview' : 'none'}
-          disabled={!sw.live || placeholders}
-          onPress={() => sw.select(name)}
-        />
-      ))}
+  const row = (kind: 'program' | 'preview' | 'mixed') => (
+    <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      {scenes.map((name) => {
+        const onPgm = name === obs.programScene;
+        const onPvw = name === obs.previewScene;
+        const tally = kind === 'program' ? (onPgm ? 'program' : 'none') : kind === 'preview' ? (onPvw ? 'preview' : 'none') : onPgm ? 'program' : onPvw ? 'preview' : 'none';
+        return (
+          <DeckButton
+            key={`${kind}-${name}`}
+            id={`${kind === 'program' ? 'pgm' : 'scene'}-${name}`}
+            label={name}
+            icon={<span className="font-mono text-[22px] font-bold leading-none text-zinc-100">{legend(name)}</span>}
+            tally={tally}
+            disabled={!sw.live || placeholders}
+            onPress={() => (kind === 'program' ? sw.take(name) : sw.select(name))}
+          />
+        );
+      })}
     </div>
   );
 
-  if (transitions === 'below') {
+  const bus = double ? (
+    <div className="flex flex-1 flex-col gap-1.5">
+      <span className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-tally-program)]">Program</span>
+      {row('program')}
+      <span className="mt-1 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-tally-preview)]">Preview</span>
+      {row('preview')}
+    </div>
+  ) : (
+    <div className="flex-1">{row('mixed')}</div>
+  );
+
+  if (wide) {
     return (
       <div className="flex flex-col gap-2.5">
         {bus}
@@ -78,7 +96,7 @@ export function SwitcherBus({ sw, columns, transitions = 'side', maxScenes = 16 
     );
   }
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-end gap-3">
       {bus}
       <div className="grid w-[22%] max-w-56 shrink-0 grid-cols-2 gap-2.5">{transitionKeys}</div>
     </div>

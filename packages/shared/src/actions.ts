@@ -33,6 +33,14 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('obs.transition.cut') }),
   /** Preview -> Program with the selected transition (Fade, Stinger...). */
   z.object({ type: z.literal('obs.transition.auto') }),
+  /** Pick the transition AUTO uses (an OBS transition name). */
+  z.object({ type: z.literal('obs.transition.select'), name }),
+  /** Set the shared OBS transition duration (the "rate"). */
+  z.object({ type: z.literal('obs.transition.duration'), ms: z.number().int().min(50).max(20000) }),
+  /** Studio Mode T-bar. Send release:false while dragging, release:true on let-go. */
+  z.object({ type: z.literal('obs.tbar'), position: z.number().min(0).max(1), release: z.boolean().default(true) }),
+  /** Fade Program to black, or back from black. */
+  z.object({ type: z.literal('obs.ftb.toggle') }),
   z.object({ type: z.literal('obs.studioMode.toggle') }),
   z.object({ type: z.literal('obs.stream.toggle') }),
   z.object({ type: z.literal('obs.record.toggle') }),

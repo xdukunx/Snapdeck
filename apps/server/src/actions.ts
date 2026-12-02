@@ -72,6 +72,14 @@ export async function runAction(action: Action, ctx: ActionContext): Promise<voi
       return requireObs(ctx).cut();
     case 'obs.transition.auto':
       return requireObs(ctx).auto();
+    case 'obs.transition.select':
+      return requireObs(ctx).selectTransition(action.name);
+    case 'obs.transition.duration':
+      return requireObs(ctx).setTransitionDuration(action.ms);
+    case 'obs.tbar':
+      return requireObs(ctx).tbar(action.position, action.release);
+    case 'obs.ftb.toggle':
+      return requireObs(ctx).toggleFtb();
     case 'obs.studioMode.toggle':
       return requireObs(ctx).toggleStudioMode();
     case 'obs.stream.toggle':

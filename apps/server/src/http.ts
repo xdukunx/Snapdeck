@@ -25,6 +25,8 @@ export interface AppDeps {
   publicUrl: () => string;
   /** go2rtc / MediaMTX WHEP endpoint on this PC, e.g. http://127.0.0.1:1984/api/webrtc?src=multiview */
   whepUrl?: string;
+  /** Runs before each WHEP offer is forwarded (opens the Multiview projector). */
+  beforeWhep?: () => Promise<void>;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -91,6 +93,8 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
     const deviceId = String(req.headers['x-snapdeck-device'] ?? '');
     if (!token || !deviceId || !deps.pairing.verify(deviceId, token)) return reply.code(401).send({ error: 'unauthorized' });
     if (typeof req.body !== 'string' || !req.body.startsWith('v=0')) return reply.code(400).send({ error: 'bad_offer' });
+    // e.g. open the OBS Multiview projector that go2rtc captures, if it is not open yet.
+    await deps.beforeWhep?.().catch((err) => app.log.warn(`before WHEP: ${err instanceof Error ? err.message : err}`));
 
     let upstream: Response;
     try {

@@ -28,6 +28,14 @@ export interface ObsInput {
   volumeDb: number;
 }
 
+export interface ObsTransition {
+  name: string;
+  /** OBS kind, e.g. fade_transition, cut_transition, obs_stinger_transition. */
+  kind: string;
+  /** Fixed-length transitions (Cut, Stinger) ignore the duration and the T-bar. */
+  fixed: boolean;
+}
+
 export interface ObsState {
   /** obs64.exe is running (seen by the OS adapter, even without WebSocket). */
   running: boolean;
@@ -43,6 +51,16 @@ export interface ObsState {
   streaming: boolean;
   recording: boolean;
   replayBuffer: boolean;
+  /** Transitions configured in OBS, in OBS order. */
+  transitions: ObsTransition[];
+  /** Transition AUTO (and scene switches without Studio Mode) will use. */
+  transition: string | null;
+  /** Shared OBS transition duration in ms (null when unknown). */
+  transitionDuration: number | null;
+  /** A transition is running right now. */
+  transitionActive: boolean;
+  /** Empty scene used for fade to black. Program on this scene = FTB active. */
+  ftbScene: string;
 }
 
 export interface ConnectedDevice {
@@ -93,4 +111,9 @@ export const emptyObsState = (): ObsState => ({
   streaming: false,
   recording: false,
   replayBuffer: false,
+  transitions: [],
+  transition: null,
+  transitionDuration: null,
+  transitionActive: false,
+  ftbScene: 'FTB',
 });
