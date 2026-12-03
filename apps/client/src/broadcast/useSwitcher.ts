@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { GRAPHICS_SCENE } from '@snapdeck/shared/client';
 import { emptyObs, type ObsState, type ObsTransition } from './obsDefaults';
 import { useDeck } from '../store/deck';
 
@@ -29,7 +30,6 @@ const DEMO_OBS: ObsState = {
   transition: 'Fade',
   transitionDuration: 300,
   dsk: [{ name: 'DSK 1', scene: '', scenes: ['Lower Third', 'Timer', 'Logo'], tie: false }],
-  lowerThirds: true,
 };
 
 const useDemo = create<{ obs: ObsState; set: (p: Partial<ObsState>) => void; ftbReturn: string | null; setReturn: (s: string | null) => void }>()(
@@ -71,9 +71,6 @@ export interface Switcher {
   dskClear: (dsk: string) => void;
   dskAdd: (dsk: string, scene: string) => void;
   dskTie: (dsk: string, tie: boolean) => void;
-  /** Animated Lower Thirds: 0 = master switch, 1-4 = lower third. */
-  altSwitch: (lt: number) => void;
-  altSlot: (lt: number, slot: number) => void;
 }
 
 export function useSwitcher(): Switcher {
@@ -93,8 +90,10 @@ export function useSwitcher(): Switcher {
     obs,
     demo,
     live: obs.connected,
-    // Overlay scenes (fade-to-black, anything on a downstream keyer) are not shots.
-    busScenes: obs.scenes.map((s) => s.name).filter((n) => n !== obs.ftbScene && !obs.dsk.some((k) => k.scenes.includes(n))),
+    // Overlay scenes (fade-to-black, Snapdeck's graphics, anything on a downstream keyer) are not shots.
+    busScenes: obs.scenes
+      .map((s) => s.name)
+      .filter((n) => n !== obs.ftbScene && n !== GRAPHICS_SCENE && !obs.dsk.some((k) => k.scenes.includes(n))),
     canTransition: obs.connected && obs.studioMode && !!obs.previewScene,
     current,
     styles: obs.transitions.filter((t) => t.kind !== 'cut_transition'),
@@ -132,8 +131,6 @@ export function useSwitcher(): Switcher {
       demo
         ? setDemo({ dsk: obs.dsk.map((k) => (k.name === dsk ? { ...k, tie } : k)) })
         : press({ type: 'obs.dsk.tie', dsk, tie }, `dsk-${dsk}-tie`),
-    altSwitch: (lt) => (demo ? undefined : press({ type: 'obs.alt.switch', lt }, `alt-${lt}`)),
-    altSlot: (lt, slot) => (demo ? undefined : press({ type: 'obs.alt.slot', lt, slot }, `alt-${lt}-${slot}`)),
     ftb: () => {
       if (!demo) return press({ type: 'obs.ftb.toggle' }, 'ftb');
       if (obs.programScene === obs.ftbScene) {

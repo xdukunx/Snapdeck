@@ -1,5 +1,6 @@
 import type { Action } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
+import type { Graphics } from './graphics/graphics';
 import type { ObsBridge } from './obs/bridge';
 import type { Store } from './state/store';
 
@@ -9,6 +10,12 @@ export interface ActionContext {
   store: Store;
   os: OSAdapter;
   obs?: ObsBridge;
+  graphics?: Graphics;
+}
+
+function requireGraphics(ctx: ActionContext): Graphics {
+  if (!ctx.graphics) throw new Error('Graphics are not available');
+  return ctx.graphics;
 }
 
 function requireObs(ctx: ActionContext): ObsBridge {
@@ -88,10 +95,22 @@ export async function runAction(action: Action, ctx: ActionContext): Promise<voi
       return requireObs(ctx).dskAdd(action.dsk, action.scene);
     case 'obs.dsk.tie':
       return requireObs(ctx).dskTie(action.dsk, action.tie);
-    case 'obs.alt.switch':
-      return requireObs(ctx).altSwitch(action.lt);
-    case 'obs.alt.slot':
-      return requireObs(ctx).altSlot(action.lt, action.slot);
+    case 'gfx.lt.add':
+      requireGraphics(ctx).add(action.name, action.title);
+      return;
+    case 'gfx.lt.update':
+      return requireGraphics(ctx).update(action.id, action.name, action.title);
+    case 'gfx.lt.remove':
+      return requireGraphics(ctx).remove(action.id);
+    case 'gfx.lt.toggle':
+      return requireGraphics(ctx).toggle(action.id);
+    case 'gfx.lt.hide':
+      return requireGraphics(ctx).hide();
+    case 'gfx.settings':
+      return requireGraphics(ctx).settings(action);
+    case 'gfx.setupObs':
+      await requireObs(ctx).setupGraphics();
+      return;
     case 'obs.studioMode.toggle':
       return requireObs(ctx).toggleStudioMode();
     case 'obs.stream.toggle':

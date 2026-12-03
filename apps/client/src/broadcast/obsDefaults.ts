@@ -20,7 +20,6 @@ export const emptyObs: ObsState = {
   transitionActive: false,
   ftbScene: 'FTB',
   dsk: [],
-  lowerThirds: false,
 };
 
 /**

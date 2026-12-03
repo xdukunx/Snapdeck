@@ -1,5 +1,5 @@
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
-import type { ObsInput, ObsState, ObsTransition } from '@snapdeck/shared';
+import { GRAPHICS_SCENE, GRAPHICS_SOURCE, type GraphicsState, type ObsInput, type ObsState, type ObsTransition } from '@snapdeck/shared';
 import type { Store } from '../state/store';
 
 /**
@@ -27,6 +27,8 @@ export interface ObsBridgeOptions {
   ftbMs?: number;
   /** Extra wait after a transition before restoring the selected one (tests use 0). */
   settleMs?: number;
+  /** URL of Snapdeck's overlay page, loaded by the OBS browser source. */
+  overlayUrl?: string;
 }
 
 const MAX_INPUTS = 24;
@@ -36,6 +38,9 @@ const DSK_VENDOR = 'downstream-keyer';
 export const TBAR_TAKE = 0.9;
 /** Close code obs-websocket uses for a failed password. */
 const AUTH_FAILED = 4009;
+
+/** Browser-source CSS: keep the page transparent so only the graphics show. */
+const OVERLAY_CSS = 'body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,6 +60,7 @@ export class ObsBridge {
   #ftbReturn: { program: string | null; preview: string | null } | null = null;
   /** Serialises transition juggling (CUT, FTB, Program bus) so restores never interleave. */
   #queue: Promise<unknown> = Promise.resolve();
+  #gfxTimer: NodeJS.Timeout | null = null;
   readonly #opts: Required<Pick<ObsBridgeOptions, 'backoff' | 'ftbScene' | 'ftbMs' | 'settleMs'>> & ObsBridgeOptions;
 
   constructor(
@@ -80,6 +86,7 @@ export class ObsBridge {
   async stop(): Promise<void> {
     this.#stopped = true;
     if (this.#timer) clearTimeout(this.#timer);
+    if (this.#gfxTimer) clearTimeout(this.#gfxTimer);
     await this.#client.disconnect().catch(() => {});
   }
 
@@ -241,25 +248,117 @@ export class ObsBridge {
     this.store.update((s) => ({ obs: { ...s.obs, dsk: s.obs.dsk.map((k) => (k.name === dsk ? { ...k, tie } : k)) } }));
   }
 
-  // ---------- graphics: Animated Lower Thirds ----------
+  // ---------- graphics: Snapdeck overlay ----------
 
-  /** Flip a switch in the Animated Lower Thirds panel: 0 = master, 1-4 = lower third. */
-  async altSwitch(lt: number): Promise<void> {
-    this.#requireAlt();
-    await this.#client.call('TriggerHotkeyByName', { hotkeyName: lt === 0 ? 'A_SWITCH_0_main' : `A_SWITCH_${lt}` });
-  }
-
-  /** Load saved slot 1-10 into lower third 1-4. */
-  async altSlot(lt: number, slot: number): Promise<void> {
-    this.#requireAlt();
-    await this.#client.call('TriggerHotkeyByName', { hotkeyName: `LT${lt}_SLT${String(slot).padStart(2, '0')}` });
-  }
-
-  #requireAlt(): void {
+  /**
+   * One-tap setup: a "Snapdeck Graphics" scene holding a browser source that
+   * loads the overlay page, nested on top of every scene so graphics show on
+   * whatever is on air and survive transitions. Safe to run again: it fixes
+   * the URL and size, re-adds the overlay where it is missing and moves it
+   * back to the top.
+   */
+  async setupGraphics(): Promise<{ added: string[] }> {
     this.#requireConnected();
-    if (!this.store.state.obs.lowerThirds) {
-      throw new Error('Animated Lower Thirds is not set up in OBS (load lower-thirds_hotkeys.lua in Tools → Scripts)');
+    const url = this.#opts.overlayUrl;
+    if (!url) throw new Error('The overlay server is not running');
+    const c = this.#client;
+
+    const list = await c.call('GetSceneList');
+    const names = orderScenes(list.scenes).map((s) => s.name);
+    if (!names.includes(GRAPHICS_SCENE)) await c.call('CreateScene', { sceneName: GRAPHICS_SCENE });
+
+    const video = await c.call('GetVideoSettings').catch(() => ({ baseWidth: 1920, baseHeight: 1080 }));
+    const inputSettings = {
+      url,
+      width: Number(video.baseWidth) || 1920,
+      height: Number(video.baseHeight) || 1080,
+      css: OVERLAY_CSS,
+      shutdown: false,
+      restart_when_active: false,
+      reroute_audio: false,
+    };
+    const exists = await c.call('GetInputSettings', { inputName: GRAPHICS_SOURCE }).then(
+      () => true,
+      () => false,
+    );
+    if (exists) {
+      await c.call('SetInputSettings', { inputName: GRAPHICS_SOURCE, inputSettings, overlay: true });
+      const inScene = ((await c.call('GetSceneItemList', { sceneName: GRAPHICS_SCENE })).sceneItems ?? []) as Array<{ sourceName: string }>;
+      if (!inScene.some((i) => i.sourceName === GRAPHICS_SOURCE)) {
+        await c.call('CreateSceneItem', { sceneName: GRAPHICS_SCENE, sourceName: GRAPHICS_SOURCE, sceneItemEnabled: true });
+      }
+    } else {
+      await c.call('CreateInput', {
+        sceneName: GRAPHICS_SCENE,
+        inputName: GRAPHICS_SOURCE,
+        inputKind: 'browser_source',
+        inputSettings,
+        sceneItemEnabled: true,
+      });
     }
+
+    const added: string[] = [];
+    for (const scene of names.filter((n) => this.#wantsOverlay(n))) {
+      if (await this.#nestOverlay(scene)) added.push(scene);
+    }
+    await this.#refreshGraphics();
+    this.#opts.log?.('info', `graphics set up in OBS (${added.length ? `added to ${added.join(', ')}` : 'already in every scene'})`);
+    return { added };
+  }
+
+  /** Scenes that should carry the overlay: every shot, not the overlay itself or fade-to-black. */
+  #wantsOverlay(scene: string): boolean {
+    return scene !== GRAPHICS_SCENE && scene !== this.#opts.ftbScene;
+  }
+
+  /** Puts the overlay scene on top of `scene`, locked. Returns true when it had to be added. */
+  async #nestOverlay(scene: string): Promise<boolean> {
+    const c = this.#client;
+    const items = ((await c.call('GetSceneItemList', { sceneName: scene })).sceneItems ?? []) as Array<{
+      sourceName: string;
+      sceneItemId: number;
+    }>;
+    let id = items.find((i) => i.sourceName === GRAPHICS_SCENE)?.sceneItemId;
+    const added = id === undefined;
+    if (id === undefined) {
+      id = (await c.call('CreateSceneItem', { sceneName: scene, sourceName: GRAPHICS_SCENE, sceneItemEnabled: true })).sceneItemId as number;
+    }
+    const top = added ? items.length : items.length - 1;
+    await c.call('SetSceneItemIndex', { sceneName: scene, sceneItemId: id, sceneItemIndex: top }).catch(() => {});
+    await c.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: id, sceneItemEnabled: true }).catch(() => {});
+    await c.call('SetSceneItemLocked', { sceneName: scene, sceneItemId: id, sceneItemLocked: true }).catch(() => {});
+    return added;
+  }
+
+  /** Works out whether every scene carries the overlay (state.graphics.obs). */
+  async #refreshGraphics(): Promise<void> {
+    if (!this.connected) return this.#setGfx({ obs: 'no-obs', missingIn: [] });
+    const names = this.store.state.obs.scenes.map((s) => s.name);
+    if (!names.includes(GRAPHICS_SCENE)) return this.#setGfx({ obs: 'missing', missingIn: [] });
+    const missingIn: string[] = [];
+    await Promise.all(
+      names
+        .filter((n) => this.#wantsOverlay(n))
+        .map(async (scene) => {
+          const r = await this.#client.call('GetSceneItemList', { sceneName: scene }).catch(() => null);
+          const items = (r?.sceneItems ?? []) as Array<{ sourceName: string }>;
+          if (r && !items.some((i) => i.sourceName === GRAPHICS_SCENE)) missingIn.push(scene);
+        }),
+    );
+    // Keep OBS's scene order so the list reads naturally.
+    missingIn.sort((a, b) => names.indexOf(a) - names.indexOf(b));
+    this.#setGfx({ obs: missingIn.length ? 'partial' : 'ready', missingIn });
+  }
+
+  /** Scene items change in bursts (setup, a scene duplicated in OBS): check once they settle. */
+  #scheduleGraphicsCheck(): void {
+    if (this.#gfxTimer) clearTimeout(this.#gfxTimer);
+    this.#gfxTimer = setTimeout(() => void this.#refreshGraphics().catch(() => {}), 250);
+    this.#gfxTimer.unref?.();
+  }
+
+  #setGfx(p: Partial<GraphicsState>): void {
+    this.store.update((s) => ({ graphics: { ...s.graphics, ...p } }));
   }
 
   /** Opens a windowed projector of OBS's Preview, Program or Multiview (what Tier 2 live preview captures). */
@@ -432,7 +531,8 @@ export class ObsBridge {
       recording: !!record.outputActive,
       replayBuffer: !!replay.outputActive,
     });
-    await Promise.all([this.#refreshInputs(), this.#refreshTransitions(), this.#refreshDsk(), this.#refreshAlt()]);
+    await Promise.all([this.#refreshInputs(), this.#refreshTransitions(), this.#refreshDsk()]);
+    await this.#refreshGraphics().catch(() => {});
   }
 
   /** Keyers from the Downstream Keyer plugin; empty when it is not installed. */
@@ -445,16 +545,6 @@ export class ObsBridge {
       });
     } catch {
       this.#patch({ dsk: [] });
-    }
-  }
-
-  /** Animated Lower Thirds is usable when its Lua script registered its hotkeys. */
-  async #refreshAlt(): Promise<void> {
-    try {
-      const { hotkeys } = await this.#client.call('GetHotkeyList');
-      this.#patch({ lowerThirds: (hotkeys as string[]).includes('A_SWITCH_1') });
-    } catch {
-      this.#patch({ lowerThirds: false });
     }
   }
 
@@ -520,6 +610,7 @@ export class ObsBridge {
           transitionActive: false,
         },
       }));
+      this.#setGfx({ obs: 'no-obs', missingIn: [] });
       if (wasConnected) {
         this.#opts.log?.('warn', 'OBS connection closed');
         this.#opts.notice?.('warn', 'OBS disconnected');
@@ -529,7 +620,20 @@ export class ObsBridge {
 
     c.on('CurrentProgramSceneChanged', (e) => this.#patch({ programScene: e.sceneName }));
     c.on('CurrentPreviewSceneChanged', (e) => this.store.state.obs.studioMode && this.#patch({ previewScene: e.sceneName }));
-    c.on('SceneListChanged', (e) => this.#patch({ scenes: orderScenes(e.scenes) }));
+    c.on('SceneListChanged', (e) => {
+      this.#patch({ scenes: orderScenes(e.scenes) });
+      this.#scheduleGraphicsCheck();
+    });
+    // A scene made in OBS after setup gets the overlay too.
+    c.on('SceneCreated', (e) => {
+      const g = this.store.state.graphics.obs;
+      if (e.isGroup || !this.#wantsOverlay(e.sceneName) || (g !== 'ready' && g !== 'partial')) return;
+      void this.#nestOverlay(e.sceneName)
+        .then(() => this.#scheduleGraphicsCheck())
+        .catch(() => {});
+    });
+    c.on('SceneItemCreated', () => this.#scheduleGraphicsCheck());
+    c.on('SceneItemRemoved', () => this.#scheduleGraphicsCheck());
     c.on('SceneNameChanged', soft(() => this.#refreshScenes()));
     c.on('StudioModeStateChanged', (e) => {
       if (!e.studioModeEnabled) return this.#patch({ studioMode: false, previewScene: null });

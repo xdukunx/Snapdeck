@@ -40,6 +40,32 @@ export function applyOptimistic(state: AppState, action: Action): AppState {
     case 'obs.transition.duration':
       if (!state.obs.connected) return state;
       return { ...state, obs: { ...state.obs, transitionDuration: action.ms } };
+    case 'gfx.lt.toggle':
+      return { ...state, graphics: { ...state.graphics, live: state.graphics.live === action.id ? null : action.id } };
+    case 'gfx.lt.hide':
+      return { ...state, graphics: { ...state.graphics, live: null } };
+    case 'gfx.lt.update':
+      return {
+        ...state,
+        graphics: {
+          ...state.graphics,
+          lowerThirds: state.graphics.lowerThirds.map((l) => (l.id === action.id ? { ...l, name: action.name, title: action.title } : l)),
+        },
+      };
+    case 'gfx.lt.remove':
+      return {
+        ...state,
+        graphics: {
+          ...state.graphics,
+          lowerThirds: state.graphics.lowerThirds.filter((l) => l.id !== action.id),
+          live: state.graphics.live === action.id ? null : state.graphics.live,
+        },
+      };
+    case 'gfx.settings': {
+      const { type: _t, ...rest } = action;
+      const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+      return { ...state, graphics: { ...state.graphics, ...defined } };
+    }
     case 'obs.dsk.select':
     case 'obs.dsk.toggle': {
       if (!state.obs.connected) return state;

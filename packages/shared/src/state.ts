@@ -74,8 +74,6 @@ export interface ObsState {
   ftbScene: string;
   /** Downstream keyers; empty when the plugin is not installed. */
   dsk: ObsDsk[];
-  /** Animated Lower Thirds hotkey script is loaded in OBS. */
-  lowerThirds: boolean;
 }
 
 export interface ConnectedDevice {
@@ -103,6 +101,39 @@ export interface ServerInfo {
   };
 }
 
+/** A saved lower third (name strap). */
+export interface LowerThird {
+  id: string;
+  name: string;
+  title: string;
+}
+
+export type LowerThirdStyle = 'clean' | 'bar' | 'glass';
+
+/** Snapdeck's own on-air graphics, rendered by its OBS browser source. */
+export interface GraphicsState {
+  lowerThirds: LowerThird[];
+  /** Id of the lower third on air, or null. */
+  live: string | null;
+  /** Hide automatically after this many seconds (0 = stay until hidden). */
+  autoHideSec: number;
+  style: LowerThirdStyle;
+  /** Accent colour of the strap (CSS colour). */
+  accent: string;
+  /** Where the overlay page lives for the OBS browser source. */
+  overlayUrl: string;
+  /**
+   * Is the overlay wired into OBS?
+   *  ready     the overlay scene sits on top of every scene
+   *  partial   some scenes lack it (see missingIn); one tap fixes it
+   *  missing   not set up yet; one tap in the app does it
+   *  no-obs    OBS not connected
+   */
+  obs: 'ready' | 'partial' | 'missing' | 'no-obs';
+  /** Scenes without the overlay when obs = 'partial'. */
+  missingIn: string[];
+}
+
 export interface AppState {
   /** Server-wide mode; Phase 3 flips it automatically when OBS is in use. */
   mode: Mode;
@@ -110,6 +141,7 @@ export interface AppState {
   autoSwitchLock: boolean;
   system: SystemState;
   obs: ObsState;
+  graphics: GraphicsState;
   decks: DeckConfig;
   devices: ConnectedDevice[];
   server: ServerInfo;
@@ -138,5 +170,20 @@ export const emptyObsState = (): ObsState => ({
   transitionActive: false,
   ftbScene: 'FTB',
   dsk: [],
-  lowerThirds: false,
+});
+
+/** OBS scene that holds Snapdeck's overlay browser source; nested on top of every scene. */
+export const GRAPHICS_SCENE = 'Snapdeck Graphics';
+/** The browser source inside it. */
+export const GRAPHICS_SOURCE = 'Snapdeck Overlay';
+
+export const emptyGraphicsState = (overlayUrl = ''): GraphicsState => ({
+  lowerThirds: [],
+  live: null,
+  autoHideSec: 0,
+  style: 'clean',
+  accent: '#e11d48',
+  overlayUrl,
+  obs: 'no-obs',
+  missingIn: [],
 });

@@ -50,7 +50,7 @@
 |---|---|---|
 | **System deck** | Volume touch strip, virtual desktops, window snapping, FancyZones layouts, app launcher, hotkeys, media keys, lock PC | Same, in the Keys tab |
 | **Broadcast** | Scene keys with tally, CUT / AUTO, T-bar, transition and rate keys, FTB, stream / record / replay, OBS mixer | Full console: monitor, scene bus (1 or 2 rows), sidebar with Transition / Graphics / Keys / Mixer, vertical T-bar |
-| **Graphics** | Downstream Keyer overlays with on-air LEDs, Animated Lower Thirds switches and slots | Same, in the Graphics tab |
+| **Graphics** | Lower thirds you write and put on air from the phone, plus Downstream Keyer overlay scenes | Same, in the Graphics tab |
 | **Live preview** | — | Snap (screenshots, no setup) or Live HD (30 fps WebRTC video) |
 | **Auto mode** | Flips to Broadcast when OBS opens | Pinned to Broadcast by default |
 
@@ -99,18 +99,15 @@ Turn on **Studio Mode** in OBS for the full workflow. New to switchers? Read the
 | **Stream · Record · Replay · Studio** | Toggle the output; LEDs follow OBS. **Save Clip** saves the replay buffer. |
 | **Mixer** | Mute and fader per audio source, on OBS's fader curve. |
 
-### Graphics: Downstream Keyer + Animated Lower Thirds
+### Graphics: lower thirds
 
-Optional OBS plugins, controlled from the **Graphics** tab (iPad) or the Graphics section (iPhone).
+Snapdeck draws its own lower thirds. Write names and titles on the iPad or iPhone, tap one to put it on air, tap it again (or **Hide**) to take it off. Pick the style (Clean, Bar, Glass), the colour, and an optional auto-hide time. Everything is saved on the PC in `data/graphics.json`.
 
-| Plugin | On the deck | How |
-|---|---|---|
-| [Downstream Keyer](https://github.com/exeldro/obs-downstream-keyer) | One key per scene on each keyer (lower third, timer, logo…) with an **on-air LED**, Clear, Tie, and **+ Add scene** | Its OBS WebSocket vendor API; on-air state comes live from the plugin |
-| [Animated Lower Thirds](https://github.com/noeal-dac/Animated-Lower-Thrids) | Main switch, LT1–LT4 on/off, and load slots 1–10 into any lower third | Presses the plugin's own OBS hotkeys (its `lower-thirds_hotkeys.lua` must be loaded and its control panel docked) |
+**Setup is one tap.** The first time, the Graphics tab shows **Set up in OBS**. It creates a `Snapdeck Graphics` scene with a browser source that loads `http://127.0.0.1:7419/overlay`, then adds that scene, locked, on top of every scene. The graphics then stay on screen through cuts and transitions. Scenes you make later get it automatically. If one ever loses it, the tab names the scene and offers **Add to all**. The overlay page is served on loopback only (`OVERLAY_PORT`); open it with `?checker` in a browser to see it on a checkerboard.
 
-Scenes on a keyer are treated as overlays, so they drop off the camera bus. Animated Lower
-Thirds cannot report what it is showing; put its browser source in a DSK scene and the DSK
-key shows the true on-air state. A deck key can toggle a keyer directly:
+Using the [Downstream Keyer](https://github.com/exeldro/obs-downstream-keyer) plugin? Its scenes (timer, logo…) appear under **Overlay scenes** as on/off keys with an on-air LED that comes live from the plugin.
+
+Scenes on a keyer are treated as overlays, so they drop off the camera bus. A deck key can toggle a keyer directly:
 
 ```json
 { "id": "lower-third", "label": "Lower 3rd", "icon": "layers",

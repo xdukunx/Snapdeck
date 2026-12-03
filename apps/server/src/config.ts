@@ -37,6 +37,8 @@ export interface ServerConfig {
   multiviewWindow: string;
   previewWindow: string;
   programWindow: string;
+  /** Loopback-only port of the overlay page that OBS loads as a browser source. */
+  overlayPort: number;
 }
 
 const TLS_MODES: TlsMode[] = ['auto', 'tailscale', 'mkcert', 'custom', 'none'];
@@ -80,5 +82,6 @@ export function loadConfig(rootDir = ROOT_DIR): ServerConfig {
     multiviewWindow: process.env.MULTIVIEW_WINDOW?.trim() || 'Projector - Multiview',
     previewWindow: process.env.PREVIEW_WINDOW?.trim() || 'Projector - Preview',
     programWindow: process.env.PROGRAM_WINDOW?.trim() || 'Projector - Program',
+    overlayPort: int('OVERLAY_PORT', 7419),
   };
 }

@@ -23,3 +23,4 @@ export type {
 } from './protocol';
 export * from './constants';
 export { applyOptimistic, dbToFader, faderToDb } from './optimistic';
+export { GRAPHICS_SCENE, GRAPHICS_SOURCE, emptyGraphicsState } from './state';

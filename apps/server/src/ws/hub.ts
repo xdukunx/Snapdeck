@@ -10,6 +10,7 @@ import {
   type ServerMessage,
 } from '@snapdeck/shared';
 import { runAction } from '../actions';
+import type { Graphics } from '../graphics/graphics';
 import type { OSAdapter } from '../adapters/os';
 import type { ObsBridge } from '../obs/bridge';
 import type { PreviewService } from '../obs/preview';
@@ -39,6 +40,7 @@ export class Hub {
       pairing: Pairing;
       os: OSAdapter;
       obs?: ObsBridge;
+      graphics?: Graphics;
       preview?: PreviewService;
       log: FastifyBaseLogger;
     },

@@ -6,6 +6,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions
 import QRCode from 'qrcode';
 import { PairRequestSchema, type PairErrorResponse, type PairResponse } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
+import type { Graphics } from './graphics/graphics';
 import type { ObsBridge } from './obs/bridge';
 import { PreviewService } from './obs/preview';
 import type { Pairing } from './pairing/pairing';
@@ -18,6 +19,7 @@ export interface AppDeps {
   pairing: Pairing;
   os: OSAdapter;
   obs?: ObsBridge;
+  graphics?: Graphics;
   tls: TlsBundle | null;
   serverName: string;
   clientDist: string;
@@ -46,7 +48,7 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
   const app = Fastify(opts as FastifyServerOptions) as unknown as FastifyInstance;
 
   const preview = deps.obs ? new PreviewService(deps.store, deps.obs) : undefined;
-  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, obs: deps.obs, preview, log: app.log });
+  const hub = new Hub({ store: deps.store, pairing: deps.pairing, os: deps.os, obs: deps.obs, graphics: deps.graphics, preview, log: app.log });
   app.addHook('onClose', async () => {
     hub.close();
     preview?.dispose();

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { DeckConfigSchema, emptyObsState, type AppState, type DeckConfig } from '@snapdeck/shared';
+import { DeckConfigSchema, emptyGraphicsState, emptyObsState, type AppState, type DeckConfig } from '@snapdeck/shared';
 import { SERVER_VERSION } from '../config';
 
 export function loadDecks(path: string): DeckConfig {
@@ -27,6 +27,7 @@ export function initialState(
     autoSwitchLock: false,
     system: { volume: 50, muted: false, activeWindow: null, adapter: 'mock' },
     obs: emptyObsState(),
+    graphics: emptyGraphicsState(),
     decks,
     devices: [],
     server: { name: serverName, version: SERVER_VERSION, startedAt: Date.now(), features },

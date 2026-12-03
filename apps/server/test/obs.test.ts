@@ -25,7 +25,10 @@ class FakeObs extends EventEmitter implements ObsClient {
   // UI order, top first (obs-websocket reports it reversed with sceneIndex).
   sceneNames = ['Cam 1', 'Cam 2', 'BRB'];
   keyer = { name: 'DSK 1', scene: '', scenes: [] as string[], tie: false };
-  altLoaded = true;
+  /** Scene items per scene, and inputs that exist (source names). */
+  items: Record<string, Array<{ sourceName: string; sceneItemId: number }>> = {};
+  inputs = new Map<string, Record<string, unknown>>();
+  nextItem = 1;
 
   async connect() {
     if (this.connectError) throw this.connectError;
@@ -93,8 +96,27 @@ class FakeObs extends EventEmitter implements ObsClient {
             return { responseData: { success: false, error: 'unknown' } };
         }
       }
-      case 'GetHotkeyList':
-        return { hotkeys: ['OBSBasic.StartStreaming', ...(this.altLoaded ? ['A_SWITCH_0_main', 'A_SWITCH_1', 'LT1_SLT01'] : [])] };
+      case 'GetVideoSettings':
+        return { baseWidth: 1920, baseHeight: 1080 };
+      case 'GetSceneItemList':
+        if (!this.sceneNames.includes(String(data?.sceneName))) throw Object.assign(new Error('No scene'), { code: 600 });
+        return { sceneItems: [...(this.items[String(data?.sceneName)] ?? [])] };
+      case 'CreateSceneItem':
+      case 'CreateInput': {
+        const scene = String(data?.sceneName);
+        const source = String(req === 'CreateInput' ? data?.inputName : data?.sourceName);
+        if (req === 'CreateInput') this.inputs.set(source, data?.inputSettings as Record<string, unknown>);
+        const item = { sourceName: source, sceneItemId: this.nextItem++ };
+        (this.items[scene] ??= []).push(item);
+        this.emit('SceneItemCreated', { sceneName: scene, sourceName: source, sceneItemId: item.sceneItemId });
+        return { sceneItemId: item.sceneItemId };
+      }
+      case 'GetInputSettings':
+        if (!this.inputs.has(String(data?.inputName))) throw Object.assign(new Error('No input'), { code: 600 });
+        return { inputSettings: this.inputs.get(String(data?.inputName)) };
+      case 'SetInputSettings':
+        this.inputs.set(String(data?.inputName), data?.inputSettings as Record<string, unknown>);
+        return {};
       case 'GetSceneTransitionList':
         return {
           currentSceneTransitionName: this.transition,
@@ -157,12 +179,11 @@ async function connected() {
   return { store, fake, bridge, notices };
 }
 
-describe('ObsBridge graphics (Downstream Keyer + Animated Lower Thirds)', () => {
-  it('reads the keyers and whether the lower-thirds script is loaded', async () => {
+describe('ObsBridge graphics (Downstream Keyer)', () => {
+  it('reads the keyers', async () => {
     const { store, bridge } = await connected();
     await vi.waitFor(() => expect(store.state.obs.dsk).toHaveLength(1));
     expect(store.state.obs.dsk[0]).toEqual({ name: 'DSK 1', scene: '', scenes: [], tie: false });
-    expect(store.state.obs.lowerThirds).toBe(true);
     await bridge.stop();
   });
 
@@ -181,22 +202,7 @@ describe('ObsBridge graphics (Downstream Keyer + Animated Lower Thirds)', () => 
     await bridge.stop();
   });
 
-  it('drives Animated Lower Thirds through its OBS hotkeys', async () => {
-    const { fake, bridge } = await connected();
-    await bridge.altSwitch(0);
-    await bridge.altSwitch(3);
-    await bridge.altSlot(2, 7);
-    await bridge.altSlot(4, 10);
-    expect(fake.calls.filter(([r]) => r === 'TriggerHotkeyByName').map(([, d]) => d?.hotkeyName)).toEqual([
-      'A_SWITCH_0_main',
-      'A_SWITCH_3',
-      'LT2_SLT07',
-      'LT4_SLT10',
-    ]);
-    await bridge.stop();
-  });
-
-  it('explains what is missing when the plugins are not set up', async () => {
+  it('explains what is missing when the plugin is not installed', async () => {
     const store = newStore();
     class NoPlugins extends FakeObs {
       override async call(req: string, data?: Record<string, unknown>): Promise<any> {
@@ -204,17 +210,71 @@ describe('ObsBridge graphics (Downstream Keyer + Animated Lower Thirds)', () => 
         return super.call(req, data);
       }
     }
-    const fake = new NoPlugins();
-    fake.altLoaded = false;
-    const bridge = new ObsBridge(store, { url: 'ws://x', backoff: [5], settleMs: 0 }, fake);
+    const bridge = new ObsBridge(store, { url: 'ws://x', backoff: [5], settleMs: 0 }, new NoPlugins());
     bridge.start();
     await vi.waitFor(() => expect(store.state.obs.connected).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(store.state.obs.dsk).toEqual([]);
-    expect(store.state.obs.lowerThirds).toBe(false);
     await expect(bridge.dskToggle('DSK 1', 'BRB')).rejects.toThrow(/plugin not found/);
-    await expect(bridge.altSwitch(1)).rejects.toThrow(/lower-thirds_hotkeys\.lua/);
     await bridge.stop();
+  });
+});
+
+describe('ObsBridge graphics (Snapdeck overlay setup)', () => {
+  const URL = 'http://127.0.0.1:7419/overlay';
+  async function withOverlay() {
+    const store = newStore();
+    const fake = new FakeObs();
+    const bridge = new ObsBridge(store, { url: 'ws://x', backoff: [5], settleMs: 0, overlayUrl: URL }, fake);
+    bridge.start();
+    await vi.waitFor(() => expect(store.state.graphics.obs).toBe('missing'));
+    return { store, fake, bridge };
+  }
+
+  it('creates the scene and browser source, and puts it on top of every scene', async () => {
+    const { store, fake, bridge } = await withOverlay();
+    fake.items['Cam 1'] = [{ sourceName: 'Webcam', sceneItemId: 90 }];
+    const { added } = await bridge.setupGraphics();
+    expect(added).toEqual(['Cam 1', 'Cam 2', 'BRB']);
+    expect(fake.sceneNames).toContain('Snapdeck Graphics');
+    expect(fake.inputs.get('Snapdeck Overlay')).toMatchObject({ url: URL, width: 1920, height: 1080, shutdown: false });
+    expect(fake.items['Snapdeck Graphics']!.map((i) => i.sourceName)).toEqual(['Snapdeck Overlay']);
+    expect(fake.items['Cam 1']!.map((i) => i.sourceName)).toEqual(['Webcam', 'Snapdeck Graphics']);
+    // Moved to the top (index = last) and locked.
+    const cam1 = fake.items['Cam 1']![1]!.sceneItemId;
+    expect(fake.calls).toContainEqual(['SetSceneItemIndex', { sceneName: 'Cam 1', sceneItemId: cam1, sceneItemIndex: 1 }]);
+    expect(fake.calls).toContainEqual(['SetSceneItemLocked', { sceneName: 'Cam 1', sceneItemId: cam1, sceneItemLocked: true }]);
+    await vi.waitFor(() => expect(store.state.graphics.obs).toBe('ready'));
+    await bridge.stop();
+  });
+
+  it('running it again adds nothing twice and repairs the URL', async () => {
+    const { fake, bridge } = await withOverlay();
+    await bridge.setupGraphics();
+    fake.inputs.set('Snapdeck Overlay', { url: 'http://old' });
+    const { added } = await bridge.setupGraphics();
+    expect(added).toEqual([]);
+    expect(fake.inputs.get('Snapdeck Overlay')).toMatchObject({ url: URL });
+    expect(fake.items['Cam 2']!.filter((i) => i.sourceName === 'Snapdeck Graphics')).toHaveLength(1);
+    await bridge.stop();
+  });
+
+  it('reports scenes that lack the overlay, and adds it to scenes made later', async () => {
+    const { store, fake, bridge } = await withOverlay();
+    await bridge.setupGraphics();
+    fake.items['BRB'] = [];
+    fake.emit('SceneItemRemoved', { sceneName: 'BRB' });
+    await vi.waitFor(() => expect(store.state.graphics).toMatchObject({ obs: 'partial', missingIn: ['BRB'] }));
+
+    await bridge.setupGraphics();
+    await vi.waitFor(() => expect(store.state.graphics.obs).toBe('ready'));
+    fake.sceneNames.push('Cam 3');
+    fake.emit('SceneCreated', { sceneName: 'Cam 3', isGroup: false });
+    fake.emit('SceneListChanged', { scenes: fake.sceneList() });
+    await vi.waitFor(() => expect(fake.items['Cam 3']?.map((i) => i.sourceName)).toEqual(['Snapdeck Graphics']));
+    await vi.waitFor(() => expect(store.state.graphics.obs).toBe('ready'));
+    await bridge.stop();
+    expect(store.state.graphics.obs).toBe('no-obs');
   });
 });
 

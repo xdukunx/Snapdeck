@@ -22,7 +22,7 @@ export function PhoneBroadcast({ page }: { page: DeckPage }) {
         <SwitcherBus sw={sw} columns={4} transitions="below" maxScenes={12} />
         <TBar orientation="horizontal" disabled={!sw.canTransition || !sw.adjustable} onMove={sw.tbar} className="h-[60px]" />
         <TransitionPanel sw={sw} compact />
-        {(obs.dsk.length > 0 || obs.lowerThirds || sw.demo) && <GraphicsPanel sw={sw} compact />}
+        <GraphicsPanel sw={sw} compact />
         <DeckGrid page={page} columns={page.columns.phone} center={false} />
         {obs.connected && !sw.demo && (
           <section>

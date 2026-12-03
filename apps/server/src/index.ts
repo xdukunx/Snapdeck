@@ -7,6 +7,8 @@ import { endpoints, printBanner, printCode } from './banner';
 import { loadConfig } from './config';
 import { ConfigWatcher } from './config-watch';
 import { advertise } from './discovery/mdns';
+import { Graphics } from './graphics/graphics';
+import { createOverlayServer } from './graphics/overlay';
 import { createApp } from './http';
 import { getAddresses } from './net';
 import { AutoMode } from './obs/auto-mode';
@@ -70,7 +72,11 @@ try {
 } catch {
   // The monitor retries.
 }
+const overlayUrl = `http://127.0.0.1:${config.overlayPort}/overlay`;
+state.graphics.overlayUrl = overlayUrl;
 const store = new Store(state);
+const graphics = new Graphics(store, join(config.dataDir, 'graphics.json'));
+graphics.load();
 const pairing = new Pairing({ file: join(config.dataDir, 'devices.json'), codeTtlMs: config.pairCodeTtlMs });
 
 // The hub is created by createApp below; notices raised before then are dropped.
@@ -83,6 +89,7 @@ const obs = config.obsEnabled
       notice: (level, text) => notify(level, text),
       ftbScene: config.ftbScene,
       ftbMs: config.ftbMs,
+      overlayUrl,
     })
   : undefined;
 
@@ -131,6 +138,7 @@ const { app, hub } = await createApp({
   pairing,
   os,
   obs,
+  graphics,
   tls,
   serverName: config.serverName,
   clientDist: config.clientDist,
@@ -144,6 +152,11 @@ const { app, hub } = await createApp({
 });
 
 await app.listen({ host: '0.0.0.0', port: config.port });
+// OBS loads the graphics from here. Loopback only: nothing else on the network can reach it.
+const overlay = await createOverlayServer(store);
+await overlay.listen({ host: '127.0.0.1', port: config.overlayPort }).catch((err) => {
+  log(`[graphics] overlay page unavailable on port ${config.overlayPort}: ${err instanceof Error ? err.message : err}`);
+});
 notify = (level, text) => hub.notice(level, text);
 
 const monitor = new SystemMonitor(store, os, 400, (m) => app.log.warn(m), () => obs?.poke());
@@ -171,6 +184,7 @@ pairing.start();
 await printBanner({ name: config.serverName, port: config.port, devPort: config.clientDevPort, tls, net, code: pairing.code });
 log(`  OS adapter: ${os.kind}${os.kind === 'mock' ? ' (system keys are simulated)' : ''}`);
 log(`  OBS: ${obs ? `${config.obsUrl} (auto-connects when OBS runs)` : 'disabled'} · Auto Broadcast: ${config.autoBroadcast}`);
+log(`  Graphics overlay (OBS browser source): ${overlayUrl}`);
 log(`  Live preview: screenshots ${obs ? 'on' : 'off'} · WebRTC ${config.whepUrl ? config.whepUrl : 'off (set WHEP_URL, see docs/live-preview.md)'}\n`);
 
 let closing = false;
@@ -182,7 +196,8 @@ async function shutdown(signal: string) {
   monitor.stop();
   autoMode.stop();
   watcher.close();
-  await Promise.allSettled([mdns.stop(), app.close(), os.dispose?.(), obs?.stop()]);
+  graphics.dispose();
+  await Promise.allSettled([mdns.stop(), app.close(), overlay.close(), os.dispose?.(), obs?.stop()]);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));
