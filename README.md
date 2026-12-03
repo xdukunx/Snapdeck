@@ -101,9 +101,9 @@ Turn on **Studio Mode** in OBS for the full workflow. New to switchers? Read the
 
 ### Graphics: lower thirds
 
-Snapdeck draws its own lower thirds. Write names and titles on the iPad or iPhone, tap one to put it on air, tap it again (or **Hide**) to take it off. Pick the style (Clean, Bar, Glass), the colour, and an optional auto-hide time. Everything is saved on the PC in `data/graphics.json`.
+Snapdeck draws its own lower thirds. Write names and titles on the iPad or iPhone, tap one to put it on air, tap it again (or **Hide**) to take it off. Pick a look (**Line**: logo, accent rule and text that slides out from behind it; **Strap**: solid blocks; **Card**: a white card), the colour, an optional auto-hide time, and add your logo from Photos or Files. Everything is saved on the PC in `data/`.
 
-**Setup is one tap.** The first time, the Graphics tab shows **Set up in OBS**. It creates a `Snapdeck Graphics` scene with a browser source that loads `http://127.0.0.1:7419/overlay`, then adds that scene, locked, on top of every scene. The graphics then stay on screen through cuts and transitions. Scenes you make later get it automatically. If one ever loses it, the tab names the scene and offers **Add to all**. The overlay page is served on loopback only (`OVERLAY_PORT`); open it with `?checker` in a browser to see it on a checkerboard.
+**Setup is one tap.** The first time, the Graphics tab shows **Set up in OBS**. It creates a `Snapdeck Graphics` scene with a browser source that loads `http://127.0.0.1:7419/overlay`, then adds that scene, locked, on top of every scene. The graphics then stay on screen through cuts and transitions. Scenes you make later get it automatically. If one ever loses it, the tab names the scene and offers **Add to all**. The overlay page is served on loopback only (`OVERLAY_PORT`); open it with `?photo&demo&style=line` in a browser to preview a look.
 
 Using the [Downstream Keyer](https://github.com/exeldro/obs-downstream-keyer) plugin? Its scenes (timer, logo…) appear under **Overlay scenes** as on/off keys with an on-air LED that comes live from the plugin.
 

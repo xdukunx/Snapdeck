@@ -8,11 +8,15 @@ const pos = (c: Cell): CSSProperties => ({ left: `${c.x}%`, top: `${c.y}%`, widt
 
 type Tally = 'program' | 'preview' | null;
 
-function cellInfo(c: Cell, sw: Switcher): { scene: string | null; tally: Tally; label: string } {
+/**
+ * What a cell shows. `scenes` is the tile order: the OBS Multiview video uses
+ * every OBS scene in OBS order; screenshot tiles skip non-shots (FTB, graphics).
+ */
+function cellInfo(c: Cell, sw: Switcher, scenes: string[]): { scene: string | null; tally: Tally; label: string } {
   const o = sw.obs;
   if (c.kind === 'program') return { scene: o.programScene, tally: 'program', label: 'Program' };
   if (c.kind === 'preview') return { scene: o.previewScene, tally: o.studioMode ? 'preview' : null, label: 'Preview' };
-  const scene = o.scenes[c.index]?.name ?? null;
+  const scene = scenes[c.index] ?? null;
   const tally: Tally = scene && scene === o.programScene ? 'program' : scene && scene === o.previewScene ? 'preview' : null;
   return { scene, tally, label: scene ?? '' };
 }
@@ -44,7 +48,7 @@ export function ScreenshotMultiview({ sw, layout }: { sw: Switcher; layout?: Mul
 }
 
 function ScreenshotTile({ cell, sw }: { cell: Cell; sw: Switcher }) {
-  const { scene, tally, label } = cellInfo(cell, sw);
+  const { scene, tally, label } = cellInfo(cell, sw, sw.busScenes);
   const image = useFrame(cell.kind === 'scene' ? `scene:${scene}` : cell.kind);
   const tappable = cell.kind === 'scene' && !!scene && sw.live;
   return (
@@ -137,7 +141,7 @@ export function MultiviewOverlay({ sw, layout }: { sw: Switcher; layout?: Multiv
   return (
     <div className="absolute inset-0">
       {multiviewCells(layout).map((c) => {
-        const { scene, tally } = cellInfo(c, sw);
+        const { scene, tally } = cellInfo(c, sw, sw.obs.scenes.map((x) => x.name));
         const tappable = c.kind === 'scene' && !!scene && sw.live;
         return (
           <button

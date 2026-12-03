@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { GraphicsState, LowerThird, LowerThirdStyle } from '@snapdeck/shared';
 import type { Store } from '../state/store';
 
@@ -12,7 +12,19 @@ interface SavedGraphics {
   accent: string;
 }
 
-const STYLES: LowerThirdStyle[] = ['clean', 'bar', 'glass'];
+const STYLES: LowerThirdStyle[] = ['line', 'strap', 'card'];
+/** Largest logo accepted; the app scales logos down before uploading. */
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+/** PNG, JPEG or WebP by their magic bytes; anything else is refused. */
+export function imageType(buf: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' | null {
+  if (buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47) return 'image/png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+const version = (buf: Buffer) => createHash('sha256').update(buf).digest('hex').slice(0, 10);
 const MAX_ITEMS = 100;
 
 /**
@@ -44,10 +56,46 @@ export class Graphics {
     this.#set({
       lowerThirds,
       autoHideSec: Number.isInteger(saved.autoHideSec) && saved.autoHideSec! >= 0 ? Math.min(120, saved.autoHideSec!) : 0,
-      style: STYLES.includes(saved.style as LowerThirdStyle) ? (saved.style as LowerThirdStyle) : 'clean',
+      style: STYLES.includes(saved.style as LowerThirdStyle) ? (saved.style as LowerThirdStyle) : 'line',
       accent: typeof saved.accent === 'string' && /^#[0-9a-f]{6}$/i.test(saved.accent) ? saved.accent : this.state.accent,
       live: null,
+      logo: this.#readLogo() ? version(this.#readLogo()!) : null,
     });
+  }
+
+  /** Where the logo lives (next to graphics.json). */
+  get logoFile(): string {
+    return join(dirname(this.file), 'graphics-logo');
+  }
+
+  #readLogo(): Buffer | null {
+    try {
+      return existsSync(this.logoFile) ? readFileSync(this.logoFile) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The logo bytes and type, for the overlay page. */
+  logo(): { data: Buffer; type: string } | null {
+    const data = this.#readLogo();
+    const type = data && imageType(data);
+    return data && type ? { data, type } : null;
+  }
+
+  setLogo(data: Buffer): void {
+    if (data.length > MAX_LOGO_BYTES) throw new Error('Logo is too large (2 MB max)');
+    if (!imageType(data)) throw new Error('Logo must be a PNG, JPEG or WebP image');
+    mkdirSync(dirname(this.logoFile), { recursive: true });
+    const tmp = `${this.logoFile}.tmp`;
+    writeFileSync(tmp, data);
+    renameSync(tmp, this.logoFile);
+    this.#set({ logo: version(data) });
+  }
+
+  removeLogo(): void {
+    rmSync(this.logoFile, { force: true });
+    this.#set({ logo: null });
   }
 
   get state(): GraphicsState {

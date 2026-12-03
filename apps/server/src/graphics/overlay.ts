@@ -1,17 +1,24 @@
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { GraphicsState } from '@snapdeck/shared';
 import type { Store } from '../state/store';
+import type { Graphics } from './graphics';
 
-/** What the overlay page needs: just the strap on air and how it looks. */
+/** What the overlay page needs: the strap on air and how it looks. */
 export interface OverlayFeed {
   live: { id: string; name: string; title: string } | null;
   style: GraphicsState['style'];
   accent: string;
+  logo: string | null;
 }
 
 export function overlayFeed(g: GraphicsState): OverlayFeed {
   const item = g.live ? g.lowerThirds.find((l) => l.id === g.live) : undefined;
-  return { live: item ? { id: item.id, name: item.name, title: item.title } : null, style: g.style, accent: g.accent };
+  return {
+    live: item ? { id: item.id, name: item.name, title: item.title } : null,
+    style: g.style,
+    accent: g.accent,
+    logo: g.logo,
+  };
 }
 
 /**
@@ -20,7 +27,7 @@ export function overlayFeed(g: GraphicsState): OverlayFeed {
  * loopback avoids certificate trouble in OBS's embedded browser. Nothing here
  * accepts input; it only streams what is on air (Server-Sent Events).
  */
-export async function createOverlayServer(store: Store): Promise<FastifyInstance> {
+export async function createOverlayServer(store: Store, graphics?: Graphics): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, forceCloseConnections: true, logController: new LogController({ disableRequestLogging: true }) });
   const clients = new Set<(data: string) => void>();
   let last = JSON.stringify(overlayFeed(store.state.graphics));
@@ -38,6 +45,13 @@ export async function createOverlayServer(store: Store): Promise<FastifyInstance
   });
 
   app.get('/overlay', async (_req, reply) => reply.type('text/html').header('cache-control', 'no-store').send(OVERLAY_HTML));
+
+  app.get('/overlay/logo', async (_req, reply) => {
+    const logo = graphics?.logo();
+    if (!logo) return reply.code(404).send();
+    // The page asks with ?v=<version>, so a new upload is a new URL.
+    return reply.type(logo.type).header('cache-control', 'public, max-age=31536000, immutable').send(logo.data);
+  });
 
   app.get('/overlay/events', (req, reply) => {
     reply.hijack();
@@ -62,71 +76,127 @@ export async function createOverlayServer(store: Store): Promise<FastifyInstance
   return app;
 }
 
+/*
+ * Sized in vw so it scales with the OBS canvas (designed at 1920x1080).
+ * Three looks share one DOM: [logo] [rule] [name / title].
+ *  line   no background; the accent rule grows, then the text slides out from behind it
+ *  strap  solid blocks: dark name block with an accent underline, accent title block
+ *  card   a white card that unrolls from the left
+ */
 const OVERLAY_HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Snapdeck Overlay</title>
 <style>
-:root{--accent:#e11d48;--font:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif}
+:root{--accent:#e11d48;--font:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;--ease:cubic-bezier(.16,.84,.24,1)}
 html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:transparent;font-family:var(--font)}
-body.checker{background:#1b1b1f repeating-conic-gradient(#232328 0 25%,#1b1b1f 0 50%) 0 0/40px 40px}
-.lt{position:absolute;left:6vw;bottom:9vh;display:flex;align-items:stretch;max-width:62vw;
-  clip-path:inset(0 100% 0 0);transition:clip-path .32s cubic-bezier(.6,0,.8,.3)}
-.lt.in{clip-path:inset(-2vw -2vw -2vw 0);transition:clip-path .55s cubic-bezier(.16,.84,.24,1)}
-.bar{flex:0 0 auto;width:.42vw;background:var(--accent);transform:scaleY(0);transform-origin:bottom;transition:transform .25s ease-in}
-.lt.in .bar{transform:scaleY(1);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
-.plate{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:1.05vw 2.1vw 1.15vw 1.5vw}
-.name,.title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateY(40%);opacity:0;
-  transition:transform .2s ease-in,opacity .2s ease-in}
-.lt.in .name,.lt.in .title{transform:none;opacity:1;transition:transform .5s cubic-bezier(.16,.84,.24,1),opacity .4s ease-out}
-.lt.in .name{transition-delay:.12s}
-.lt.in .title{transition-delay:.2s}
-.name{font-weight:700;font-size:2.55vw;line-height:1.15;letter-spacing:-.01em;color:#fff}
-.title{font-weight:500;font-size:1.3vw;line-height:1.3;margin-top:.25vw;color:rgba(255,255,255,.8)}
-.title:empty{display:none}
+body.checker{background:#1b1b1f repeating-conic-gradient(#26262c 0 25%,#1b1b1f 0 50%) 0 0/40px 40px}
+body.photo{background:linear-gradient(160deg,#6b7c93,#2d3748 60%,#1a202c)}
+.lt{position:absolute;left:5.5vw;bottom:8.5vh;display:flex;align-items:center;max-width:70vw}
+.logo{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.logo img{display:block;height:100%;width:auto;max-width:14vw;object-fit:contain}
+.nologo .logo{display:none}
+.text{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.name,.title{max-width:100%;overflow:hidden;white-space:nowrap}
+.name span,.title span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+.title.empty{display:none}
+.name{font-weight:700;font-size:2.45vw;line-height:1.18;letter-spacing:-.012em}
+.title{font-weight:600;font-size:1.05vw;line-height:1.4;letter-spacing:.16em;text-transform:uppercase}
 
-/* clean: dark plate, accent edge */
-.clean .plate{background:linear-gradient(90deg,rgba(9,9,11,.94),rgba(9,9,11,.86))}
+/* ---------- line ---------- */
+.s-line .logo{height:5.2vw;margin-right:1.15vw;opacity:0;transform:translateX(-.6vw);transition:opacity .25s ease-in .2s,transform .25s ease-in .2s}
+.s-line .rule{flex:0 0 auto;width:.24vw;height:5.2vw;background:var(--accent);border-radius:.12vw;transform:scaleY(0);transition:transform .25s ease-in .12s}
+.s-line .text{padding-left:1.1vw}
+.s-line .name{color:#fff;text-shadow:0 .1vw .5vw rgba(0,0,0,.55)}
+.s-line .title{color:rgba(255,255,255,.88);margin-top:.15vw;text-shadow:0 .1vw .4vw rgba(0,0,0,.6)}
+.s-line .name span,.s-line .title span{transform:translateX(-105%);transition:transform .22s ease-in}
+.s-line.in .logo{opacity:1;transform:none;transition:opacity .35s ease-out,transform .5s var(--ease)}
+.s-line.in .rule{transform:scaleY(1);transition:transform .35s var(--ease) .1s}
+.s-line.in .name span{transform:none;transition:transform .6s var(--ease) .3s}
+.s-line.in .title span{transform:none;transition:transform .6s var(--ease) .42s}
 
-/* bar: name on an accent block, title on white beneath */
-.bar-style{flex-direction:column;align-items:flex-start}
-.bar-style .bar{display:none}
-.bar-style .plate{padding:0;background:none}
-.bar-style .name{background:var(--accent);padding:.6vw 1.6vw .7vw;max-width:100%;box-sizing:border-box}
-.bar-style .title{background:#fff;color:#111;margin:0;padding:.45vw 1.6vw .5vw;font-weight:600;max-width:100%;box-sizing:border-box}
+/* ---------- strap ---------- */
+.s-strap{align-items:stretch}
+.s-strap .rule{display:none}
+.s-strap .logo{background:#fff;padding:0 1vw;margin-right:.3vw}
+.s-strap .logo img{height:3.9vw}
+.s-strap .name{position:relative;background:rgba(12,12,16,.94);color:#fff;padding:.5vw 1.5vw .62vw}
+.s-strap .name::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.24vw;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .2s ease-in}
+.s-strap .title{background:var(--accent);color:#fff;padding:.32vw 1.5vw .36vw;margin-top:.3vw}
+.s-strap .logo,.s-strap .name,.s-strap .title{clip-path:inset(0 100% 0 0);transition:clip-path .26s ease-in}
+.s-strap .name span,.s-strap .title span{opacity:0;transform:translateY(35%);transition:opacity .15s ease-in,transform .15s ease-in}
+.s-strap.in .logo{clip-path:inset(0);transition:clip-path .45s var(--ease)}
+.s-strap.in .name{clip-path:inset(0);transition:clip-path .5s var(--ease) .1s}
+.s-strap.in .name::after{transform:scaleX(1);transition:transform .5s var(--ease) .4s}
+.s-strap.in .title{clip-path:inset(0);transition:clip-path .5s var(--ease) .22s}
+.s-strap.in .name span{opacity:1;transform:none;transition:opacity .35s ease-out .3s,transform .5s var(--ease) .3s}
+.s-strap.in .title span{opacity:1;transform:none;transition:opacity .35s ease-out .42s,transform .5s var(--ease) .42s}
 
-/* glass: translucent plate, accent line on top */
-.glass{border-radius:.6vw;overflow:hidden;box-shadow:0 .6vw 2vw rgba(0,0,0,.35)}
-.glass .bar{display:none}
-.glass .plate{background:linear-gradient(180deg,rgba(28,28,34,.72),rgba(14,14,18,.62));border:1px solid rgba(255,255,255,.14);
-  border-top:.22vw solid var(--accent);border-radius:.6vw;padding:1vw 2vw 1.1vw}
-.glass .name,.glass .title{text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* ---------- card ---------- */
+.s-card{padding:1vw 2vw 1.05vw 1.1vw}
+.s-card::before{content:"";position:absolute;inset:0;background:#fff;border-radius:.7vw;box-shadow:0 .5vw 1.8vw rgba(0,0,0,.28);transform:scaleX(0);transform-origin:left;transition:transform .28s ease-in .12s}
+.s-card>*{position:relative}
+.s-card .logo{height:4.2vw;margin-right:1.1vw}
+.s-card .rule{flex:0 0 auto;width:.22vw;height:3.8vw;border-radius:.11vw;background:var(--accent);margin-right:1.1vw}
+.nologo.s-card .rule{margin-left:.3vw}
+.s-card .name{color:#111114}
+.s-card .title{color:var(--accent);margin-top:.12vw}
+.s-card .logo,.s-card .rule,.s-card .name span,.s-card .title span{opacity:0;transform:translateY(30%);transition:opacity .15s ease-in,transform .15s ease-in}
+.s-card.in::before{transform:scaleX(1);transition:transform .5s var(--ease)}
+.s-card.in .logo{opacity:1;transform:none;transition:opacity .35s ease-out .25s,transform .5s var(--ease) .25s}
+.s-card.in .rule{opacity:1;transform:none;transition:opacity .35s ease-out .3s,transform .5s var(--ease) .3s}
+.s-card.in .name span{opacity:1;transform:none;transition:opacity .35s ease-out .35s,transform .5s var(--ease) .35s}
+.s-card.in .title span{opacity:1;transform:none;transition:opacity .35s ease-out .45s,transform .5s var(--ease) .45s}
 </style></head>
 <body>
-<div id="lt" class="lt clean"><div class="bar"></div><div class="plate"><div class="name" id="name"></div><div class="title" id="title"></div></div></div>
+<div id="lt" class="lt s-line nologo">
+  <div class="logo"><img id="logo" alt=""></div>
+  <div class="rule"></div>
+  <div class="text"><div class="name"><span id="name"></span></div><div class="title" id="titleRow"><span id="title"></span></div></div>
+</div>
 <script>
-// Renders the lower third Snapdeck says is on air. Add ?checker to see it in a normal browser.
-if (location.search.includes('checker')) document.body.classList.add('checker');
-const el = document.getElementById('lt'), nameEl = document.getElementById('name'), titleEl = document.getElementById('title');
-const OUT_MS = 340;
-let shown = null, busy = Promise.resolve();
+// Renders the lower third Snapdeck says is on air.
+// In a normal browser add ?checker (or ?photo) for a background, and ?demo&style=line|strap|card for sample text.
+const q = new URLSearchParams(location.search);
+if (q.has('checker')) document.body.classList.add('checker');
+if (q.has('photo')) document.body.classList.add('photo');
+const $ = (id) => document.getElementById(id);
+const el = $('lt'), logoImg = $('logo');
+const OUT_MS = 480;
+let shown = null, look = '', busy = Promise.resolve();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-function look(f) {
-  document.documentElement.style.setProperty('--accent', f.accent);
-  el.className = 'lt ' + (f.style === 'bar' ? 'bar-style' : f.style) + (shown ? ' in' : '');
+function fill(item) {
+  $('name').textContent = item.name;
+  $('title').textContent = item.title || '';
+  $('titleRow').classList.toggle('empty', !item.title);
 }
-function fill(item) { nameEl.textContent = item.name; titleEl.textContent = item.title || ''; }
+function setLogo(v) {
+  if (!v) return Promise.resolve();
+  const src = '/overlay/logo?v=' + v;
+  if (logoImg.getAttribute('src') === src) return Promise.resolve();
+  logoImg.src = src;
+  return logoImg.decode().catch(() => {});
+}
 async function apply(f) {
-  look(f);
   const next = f.live;
-  if (shown && next && shown.id === next.id) { fill(next); shown = next; return; }
+  const newLook = f.style + '|' + f.logo + '|' + f.accent;
+  // Same strap, same look: just update the text in place.
+  if (shown && next && shown.id === next.id && newLook === look) { fill(next); shown = next; return; }
   if (shown) { el.classList.remove('in'); shown = null; await wait(OUT_MS); }
+  document.documentElement.style.setProperty('--accent', f.accent);
+  await setLogo(f.logo);
+  look = newLook;
+  el.className = 'lt s-' + f.style + (f.logo ? '' : ' nologo');
   if (next) {
     fill(next);
-    void el.offsetWidth; // restart the transition from the hidden state
+    void el.offsetWidth; // start the entrance from the hidden state
     el.classList.add('in');
     shown = next;
   }
 }
-const es = new EventSource('/overlay/events');
-es.onmessage = (e) => { const f = JSON.parse(e.data); busy = busy.then(() => apply(f)); };
+if (q.has('demo')) {
+  busy = apply({ live: { id: 'demo', name: 'Alesha Fadhana', title: 'Host · FTMM Unair' }, style: q.get('style') || 'line', accent: q.get('accent') || '#e11d48', logo: null });
+} else {
+  const es = new EventSource('/overlay/events');
+  es.onmessage = (e) => { const f = JSON.parse(e.data); busy = busy.then(() => apply(f)); };
+}
 </script>
 </body></html>`;

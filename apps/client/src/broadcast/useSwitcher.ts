@@ -90,10 +90,10 @@ export function useSwitcher(): Switcher {
     obs,
     demo,
     live: obs.connected,
-    // Overlay scenes (fade-to-black, Snapdeck's graphics, anything on a downstream keyer) are not shots.
-    busScenes: obs.scenes
-      .map((s) => s.name)
-      .filter((n) => n !== obs.ftbScene && n !== GRAPHICS_SCENE && !obs.dsk.some((k) => k.scenes.includes(n))),
+    // Fade-to-black and Snapdeck's graphics layer are not shots. Downstream Keyer
+    // scenes stay: people put camera scenes on a keyer too, and hiding them
+    // emptied the bus.
+    busScenes: obs.scenes.map((s) => s.name).filter((n) => n !== obs.ftbScene && n !== GRAPHICS_SCENE),
     canTransition: obs.connected && obs.studioMode && !!obs.previewScene,
     current,
     styles: obs.transitions.filter((t) => t.kind !== 'cut_transition'),

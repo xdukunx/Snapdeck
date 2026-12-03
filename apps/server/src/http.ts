@@ -6,7 +6,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions
 import QRCode from 'qrcode';
 import { PairRequestSchema, type PairErrorResponse, type PairResponse } from '@snapdeck/shared';
 import type { OSAdapter } from './adapters/os';
-import type { Graphics } from './graphics/graphics';
+import { MAX_LOGO_BYTES, type Graphics } from './graphics/graphics';
 import type { ObsBridge } from './obs/bridge';
 import { PreviewService } from './obs/preview';
 import type { Pairing } from './pairing/pairing';
@@ -115,6 +115,31 @@ export async function createApp(deps: AppDeps): Promise<{ app: FastifyInstance; 
       return reply.code(502).send({ error: 'whep_rejected', status: upstream.status, detail: answer.slice(0, 200) });
     }
     return reply.code(201).type('application/sdp').header('cache-control', 'no-store').send(answer);
+  });
+
+  // ---- Graphics: logo upload (too big for a WebSocket action) ----
+  app.addContentTypeParser(['image/png', 'image/jpeg', 'image/webp'], { parseAs: 'buffer', bodyLimit: MAX_LOGO_BYTES }, (_req, body, done) =>
+    done(null, body),
+  );
+  app.post('/api/graphics/logo', async (req, reply) => {
+    if (!deps.graphics) return reply.code(404).send({ error: 'graphics_unavailable' });
+    const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    const deviceId = String(req.headers['x-snapdeck-device'] ?? '');
+    if (!token || !deviceId || !deps.pairing.verify(deviceId, token)) return reply.code(401).send({ error: 'unauthorized' });
+    if (!Buffer.isBuffer(req.body)) return reply.code(415).send({ error: 'png_jpeg_or_webp_only' });
+    try {
+      deps.graphics.setLogo(req.body);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : 'bad_image' });
+    }
+    return { ok: true, logo: deps.store.state.graphics.logo };
+  });
+
+  // The logo for previews in the app (an <img> cannot send the device token; a logo is not secret).
+  app.get('/api/graphics/logo', async (_req, reply) => {
+    const logo = deps.graphics?.logo();
+    if (!logo) return reply.code(404).send({ error: 'no_logo' });
+    return reply.type(logo.type).header('cache-control', 'public, max-age=31536000, immutable').send(logo.data);
   });
 
   // Desktop-only pairing page: QR + code. Never reachable from other machines.

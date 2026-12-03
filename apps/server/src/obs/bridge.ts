@@ -61,6 +61,8 @@ export class ObsBridge {
   /** Serialises transition juggling (CUT, FTB, Program bus) so restores never interleave. */
   #queue: Promise<unknown> = Promise.resolve();
   #gfxTimer: NodeJS.Timeout | null = null;
+  /** The keyer plugin sends no event when scenes are added or removed in its OBS window; re-read it now and then. */
+  #dskPoll: NodeJS.Timeout | null = null;
   readonly #opts: Required<Pick<ObsBridgeOptions, 'backoff' | 'ftbScene' | 'ftbMs' | 'settleMs'>> & ObsBridgeOptions;
 
   constructor(
@@ -87,6 +89,7 @@ export class ObsBridge {
     this.#stopped = true;
     if (this.#timer) clearTimeout(this.#timer);
     if (this.#gfxTimer) clearTimeout(this.#gfxTimer);
+    if (this.#dskPoll) clearInterval(this.#dskPoll);
     await this.#client.disconnect().catch(() => {});
   }
 
@@ -227,7 +230,15 @@ export class ObsBridge {
       await this.#dskCall('dsk_add_scene', { dsk_name: dsk, scene });
       await this.#refreshDsk();
     }
-    await this.#dskCall('dsk_select_scene', { dsk_name: dsk, scene });
+    try {
+      await this.#dskCall('dsk_select_scene', { dsk_name: dsk, scene });
+    } catch (err) {
+      // Our list was stale (scene removed in the OBS keyer window, which sends no event): add it back and retry.
+      if (!scene) throw err;
+      await this.#dskCall('dsk_add_scene', { dsk_name: dsk, scene });
+      await this.#dskCall('dsk_select_scene', { dsk_name: dsk, scene });
+      await this.#refreshDsk();
+    }
   }
 
   async dskToggle(dsk: string, scene: string): Promise<void> {
@@ -533,6 +544,12 @@ export class ObsBridge {
     });
     await Promise.all([this.#refreshInputs(), this.#refreshTransitions(), this.#refreshDsk()]);
     await this.#refreshGraphics().catch(() => {});
+    if (!this.#dskPoll) {
+      this.#dskPoll = setInterval(() => {
+        if (this.connected && this.store.state.obs.dsk.length) void this.#refreshDsk();
+      }, 3000);
+      this.#dskPoll.unref?.();
+    }
   }
 
   /** Keyers from the Downstream Keyer plugin; empty when it is not installed. */
@@ -540,11 +557,11 @@ export class ObsBridge {
     try {
       const data = await this.#dskCall('get_downstream_keyers', {});
       const keyers = (data.downstream_keyers ?? []) as Array<{ name: string; scene?: string; scenes?: Array<{ name: string }>; tie?: boolean }>;
-      this.#patch({
-        dsk: keyers.map((k) => ({ name: k.name, scene: k.scene ?? '', scenes: (k.scenes ?? []).map((s) => s.name), tie: !!k.tie })),
-      });
+      const dsk = keyers.map((k) => ({ name: k.name, scene: k.scene ?? '', scenes: (k.scenes ?? []).map((s) => s.name), tie: !!k.tie }));
+      // Polled: only patch (and wake every device) when something changed.
+      if (JSON.stringify(dsk) !== JSON.stringify(this.store.state.obs.dsk)) this.#patch({ dsk });
     } catch {
-      this.#patch({ dsk: [] });
+      if (this.store.state.obs.dsk.length) this.#patch({ dsk: [] });
     }
   }
 

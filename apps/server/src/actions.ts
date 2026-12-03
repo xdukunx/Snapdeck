@@ -108,6 +108,8 @@ export async function runAction(action: Action, ctx: ActionContext): Promise<voi
       return requireGraphics(ctx).hide();
     case 'gfx.settings':
       return requireGraphics(ctx).settings(action);
+    case 'gfx.logo.remove':
+      return requireGraphics(ctx).removeLogo();
     case 'gfx.setupObs':
       await requireObs(ctx).setupGraphics();
       return;

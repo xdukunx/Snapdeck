@@ -56,9 +56,11 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('gfx.settings'),
     autoHideSec: z.number().int().min(0).max(120).optional(),
-    style: z.enum(['clean', 'bar', 'glass']).optional(),
+    style: z.enum(['line', 'strap', 'card']).optional(),
     accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   }),
+  /** Remove the logo (uploads go through POST /api/graphics/logo). */
+  z.object({ type: z.literal('gfx.logo.remove') }),
   /** Create the overlay scene + browser source in OBS and put it on top of every scene. */
   z.object({ type: z.literal('gfx.setupObs') }),
 

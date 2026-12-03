@@ -108,7 +108,8 @@ export interface LowerThird {
   title: string;
 }
 
-export type LowerThirdStyle = 'clean' | 'bar' | 'glass';
+/** line: logo, accent rule, text sliding out from behind it. strap: solid blocks. card: white card. */
+export type LowerThirdStyle = 'line' | 'strap' | 'card';
 
 /** Snapdeck's own on-air graphics, rendered by its OBS browser source. */
 export interface GraphicsState {
@@ -120,6 +121,8 @@ export interface GraphicsState {
   style: LowerThirdStyle;
   /** Accent colour of the strap (CSS colour). */
   accent: string;
+  /** Version of the uploaded logo (changes on every upload), or null when there is none. */
+  logo: string | null;
   /** Where the overlay page lives for the OBS browser source. */
   overlayUrl: string;
   /**
@@ -181,8 +184,9 @@ export const emptyGraphicsState = (overlayUrl = ''): GraphicsState => ({
   lowerThirds: [],
   live: null,
   autoHideSec: 0,
-  style: 'clean',
+  style: 'line',
   accent: '#e11d48',
+  logo: null,
   overlayUrl,
   obs: 'no-obs',
   missingIn: [],

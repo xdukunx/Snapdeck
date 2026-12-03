@@ -1,14 +1,14 @@
-import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { GRAPHICS_SCENE, type GraphicsState, type LowerThird, type LowerThirdStyle } from '@snapdeck/shared/client';
 import { DeckButton } from '../components/DeckButton';
 import { useGraphics, type GraphicsControls } from './useGraphics';
 import type { Switcher } from './useSwitcher';
 
 const STYLES: Array<{ id: LowerThirdStyle; label: string }> = [
-  { id: 'clean', label: 'Clean' },
-  { id: 'bar', label: 'Bar' },
-  { id: 'glass', label: 'Glass' },
+  { id: 'line', label: 'Line' },
+  { id: 'strap', label: 'Strap' },
+  { id: 'card', label: 'Card' },
 ];
 const ACCENTS = ['#e11d48', '#f97316', '#ca8a04', '#16a34a', '#0284c7', '#7c3aed'];
 const AUTO_HIDE = [0, 5, 8, 15];
@@ -116,6 +116,9 @@ export function GraphicsPanel({ sw, compact = false }: { sw: Switcher; compact?:
                 />
               ))}
             </div>
+          </Choice>
+          <Choice label="Logo">
+            <LogoPicker gfx={gfx} />
           </Choice>
           <Choice label="Auto-hide">
             <Segmented
@@ -297,6 +300,57 @@ function Overlays({ sw, compact }: { sw: Switcher; compact: boolean }) {
         <p className="px-1 text-[11px] text-zinc-500">Scenes on your OBS Downstream Keyer. One shows at a time per keyer.</p>
       </div>
     </Section>
+  );
+}
+
+/** Pick a logo from Photos / Files; shown on every lower third until removed. */
+function LogoPicker({ gfx }: { gfx: GraphicsControls }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      await gfx.uploadLogo(file);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/*" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+      {gfx.logoUrl ? (
+        <>
+          <button
+            type="button"
+            className="flex h-9 items-center rounded-lg bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:12px_12px] px-2"
+            aria-label="Change logo"
+            onClick={() => input.current?.click()}
+          >
+            <img src={gfx.logoUrl} alt="Logo" className="h-6 max-w-[96px] object-contain" />
+          </button>
+          <button
+            type="button"
+            aria-label="Remove logo"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 active:bg-white/5"
+            onClick={gfx.removeLogo}
+          >
+            <X size={16} />
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          className="flex h-8 items-center gap-1.5 rounded-full bg-black/40 px-3 text-[12px] font-semibold text-zinc-300 disabled:opacity-50"
+          onClick={() => input.current?.click()}
+        >
+          <ImagePlus size={14} /> {busy ? 'Uploading…' : 'Add logo'}
+        </button>
+      )}
+    </div>
   );
 }
 

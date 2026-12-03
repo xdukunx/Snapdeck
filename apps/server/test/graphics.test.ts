@@ -73,10 +73,10 @@ describe('Graphics (lower thirds)', () => {
 
   it('loads saved items and settings, never what was on air', () => {
     const { file } = setup();
-    writeFileSync(file, JSON.stringify({ lowerThirds: [{ id: 'x1', name: 'Saved', title: 'T' }, { bad: 1 }], autoHideSec: 5, style: 'glass', accent: '#22c55e', live: 'x1' }));
+    writeFileSync(file, JSON.stringify({ lowerThirds: [{ id: 'x1', name: 'Saved', title: 'T' }, { bad: 1 }], autoHideSec: 5, style: 'card', accent: '#22c55e', live: 'x1' }));
     const store = new Store(initialState('t', decks));
     new Graphics(store, file).load();
-    expect(store.state.graphics).toMatchObject({ lowerThirds: [{ id: 'x1', name: 'Saved', title: 'T' }], autoHideSec: 5, style: 'glass', accent: '#22c55e', live: null });
+    expect(store.state.graphics).toMatchObject({ lowerThirds: [{ id: 'x1', name: 'Saved', title: 'T' }], autoHideSec: 5, style: 'card', accent: '#22c55e', live: null });
   });
 
   it('runs through actions, and the client prediction matches', async () => {
@@ -87,7 +87,7 @@ describe('Graphics (lower thirds)', () => {
     expect(store.state.graphics.lowerThirds[0]!.name).toBe('Speaker');
     for (const action of [
       { type: 'gfx.lt.toggle', id },
-      { type: 'gfx.settings', style: 'bar', accent: '#0ea5e9' },
+      { type: 'gfx.settings', style: 'strap', accent: '#0ea5e9' },
       { type: 'gfx.lt.update', id, name: 'Speaker 2', title: '' },
       { type: 'gfx.lt.hide' },
       { type: 'gfx.lt.remove', id },
@@ -131,13 +131,35 @@ describe('Overlay page (OBS browser source)', () => {
           buf += dec.decode(value);
         }
       };
-      expect(await nextEvent()).toEqual({ live: null, style: 'clean', accent: '#e11d48' });
+      expect(await nextEvent()).toEqual({ live: null, style: 'line', accent: '#e11d48', logo: null });
       graphics.toggle(a.id);
-      expect(await nextEvent()).toEqual({ live: { id: a.id, name: 'On Air Name', title: 'Title' }, style: 'clean', accent: '#e11d48' });
+      expect(await nextEvent()).toEqual({ live: { id: a.id, name: 'On Air Name', title: 'Title' }, style: 'line', accent: '#e11d48', logo: null });
       ctrl.abort();
     } finally {
       await app.close();
     }
+  });
+
+  it('stores a logo, serves it to OBS, and removes it', async () => {
+    const { store, graphics } = setup();
+    // 1x1 transparent PNG.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    expect(() => graphics.setLogo(Buffer.from('<svg/>'))).toThrow(/PNG, JPEG or WebP/);
+    graphics.setLogo(png);
+    const v = store.state.graphics.logo;
+    expect(v).toMatch(/^[0-9a-f]{10}$/);
+    const app = await createOverlayServer(store, graphics);
+    const res = await app.inject({ url: `/overlay/logo?v=${v}` });
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.rawPayload.equals(png)).toBe(true);
+    // A restart finds it again.
+    const again = new Store(initialState('t', decks));
+    new Graphics(again, (graphics as unknown as { file: string }).file).load();
+    expect(again.state.graphics.logo).toBe(v);
+    await runAction({ type: 'gfx.logo.remove' }, { store, os: new MockOSAdapter(), graphics });
+    expect(store.state.graphics.logo).toBeNull();
+    expect((await app.inject({ url: '/overlay/logo' })).statusCode).toBe(404);
+    await app.close();
   });
 
   it('feeds only the strap on air', () => {

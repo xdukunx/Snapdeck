@@ -153,7 +153,7 @@ const { app, hub } = await createApp({
 
 await app.listen({ host: '0.0.0.0', port: config.port });
 // OBS loads the graphics from here. Loopback only: nothing else on the network can reach it.
-const overlay = await createOverlayServer(store);
+const overlay = await createOverlayServer(store, graphics);
 await overlay.listen({ host: '127.0.0.1', port: config.overlayPort }).catch((err) => {
   log(`[graphics] overlay page unavailable on port ${config.overlayPort}: ${err instanceof Error ? err.message : err}`);
 });
